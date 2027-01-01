@@ -6,8 +6,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use ab_glyph::{Font, FontVec, PxScale, ScaleFont};
 use rusty_engine_core::models::{
-    BatteryAlertConfig, PeripheralsConfig, PillOrientation, PillTheme, PillWidgetConfig,
-    PixelIconType,
+    BatteryAlertConfig, PeripheralsConfig, PillOrientation, PillWidgetConfig, PixelIconType,
 };
 use rusty_engine_core::peripherals::{DeviceStatus, PeripheralKind, PeripheralState};
 use rusty_engine_core::rendering::{PixelCanvas, PixelFont5x7, PixelIcons};
@@ -222,11 +221,7 @@ impl PillRenderer {
         let gap = (6.0 * scale).round();
         let seg_gap = (12.0 * scale).round();
 
-        let dark = match pill_cfg.theme {
-            PillTheme::DarkSteel => true,
-            PillTheme::Light => false,
-            PillTheme::AutoWindows => !crate::windows_sys::is_windows_light_theme(),
-        };
+        let dark = crate::theme::is_dark(pill_cfg.theme);
         let palette = PillPalette::new(dark);
         let alpha_u8 = (pill_cfg.opacity.clamp(0.35, 1.0) * 255.0).round() as u8;
 

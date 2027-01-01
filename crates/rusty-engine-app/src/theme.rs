@@ -1,7 +1,7 @@
-//! Dark and light colors of the `egui` editor. The editor follows the Windows app theme:
-//! `egui` switches between the two visuals registered by [`install`] on its own.
+//! Dark and light colors of the `egui` editor. The user chooses one of them or the Windows theme.
 
-use eframe::egui::{Color32, Context, Stroke, Theme, Visuals};
+use eframe::egui::{Color32, Context, Stroke, SystemTheme, Theme, ViewportCommand, Visuals};
+use rusty_engine_core::models::PillTheme;
 
 /// Semantic colors that `egui::Visuals` has no slot for.
 #[derive(Debug, Clone, Copy)]
@@ -53,7 +53,33 @@ impl Palette {
     }
 }
 
-/// Registers both themes, so a Windows theme change while the editor is open needs no extra work.
+pub fn is_dark(theme: PillTheme) -> bool {
+    match theme {
+        PillTheme::DarkSteel => true,
+        PillTheme::Light => false,
+        PillTheme::AutoWindows => !crate::windows_sys::is_windows_light_theme(),
+    }
+}
+
+/// Shows the window in the chosen theme. Called on every frame to notice a change in Windows:
+/// `egui` itself misses one that happens while the title bar has a theme of its own.
+pub fn apply(ctx: &Context, theme: PillTheme) {
+    ctx.set_theme(if is_dark(theme) {
+        Theme::Dark
+    } else {
+        Theme::Light
+    });
+}
+
+pub fn apply_to_title_bar(ctx: &Context, theme: PillTheme) {
+    ctx.send_viewport_cmd(ViewportCommand::SetTheme(match theme {
+        PillTheme::DarkSteel => SystemTheme::Dark,
+        PillTheme::Light => SystemTheme::Light,
+        PillTheme::AutoWindows => SystemTheme::SystemDefault,
+    }));
+}
+
+/// Registers the colors of both themes.
 pub fn install(ctx: &Context) {
     ctx.set_visuals_of(Theme::Dark, dark_visuals());
     ctx.set_visuals_of(Theme::Light, light_visuals());

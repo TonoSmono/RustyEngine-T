@@ -297,6 +297,7 @@ struct RustyEditorApp {
     /// The user is working on the selected screen, so the keyboard keeps showing it.
     editing_screen: bool,
     pinned_screen: Option<String>,
+    title_bar_theme: Option<PillTheme>,
     /// Name being typed for a preset.
     preset_name: Option<PresetName>,
     pawnio_rx: Option<Receiver<PawnIoSetupResult>>,
@@ -339,6 +340,7 @@ impl RustyEditorApp {
             press_id: None,
             editing_screen: false,
             pinned_screen: None,
+            title_bar_theme: None,
             preset_name: None,
             pawnio_rx: None,
             quit_daemon_on_exit: false,
@@ -497,6 +499,12 @@ impl Drop for RustyEditorApp {
 impl eframe::App for RustyEditorApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.apply_polled_state(ctx);
+
+        let app_theme = self.cfg.app_theme;
+        theme::apply(ctx, app_theme);
+        if self.title_bar_theme.replace(app_theme) != Some(app_theme) {
+            theme::apply_to_title_bar(ctx, app_theme);
+        }
 
         // Check async PawnIO installer worker completion without blocking UI
         if let Some(rx) = &self.pawnio_rx
@@ -965,6 +973,24 @@ fn switch(ui: &mut egui::Ui, on: &mut bool, label: String) -> egui::Response {
 }
 
 /// Lets the user choose the sensor or device of metrics that need one.
+fn pick_theme(ui: &mut egui::Ui, label: &str, theme: &mut PillTheme) -> bool {
+    ui.horizontal(|ui| {
+        ui.label(Localizer::get(label));
+        let mut changed = false;
+        for (value, name) in [
+            (PillTheme::DarkSteel, "Ui_ThemeDarkSteel"),
+            (PillTheme::Light, "Ui_ThemeLight"),
+            (PillTheme::AutoWindows, "Ui_ThemeAuto"),
+        ] {
+            changed |= ui
+                .selectable_value(theme, value, Localizer::get(name))
+                .changed();
+        }
+        changed
+    })
+    .inner
+}
+
 fn pick_slot_source(
     ui: &mut egui::Ui,
     slot_idx: usize,
@@ -1702,30 +1728,7 @@ impl RustyEditorApp {
                 .changed();
         });
 
-        ui.horizontal(|ui| {
-            ui.label(Localizer::get("Pill_Theme"));
-            *dirty |= ui
-                .selectable_value(
-                    &mut p.theme,
-                    PillTheme::DarkSteel,
-                    Localizer::get("Ui_ThemeDarkSteel"),
-                )
-                .changed();
-            *dirty |= ui
-                .selectable_value(
-                    &mut p.theme,
-                    PillTheme::Light,
-                    Localizer::get("Ui_ThemeLight"),
-                )
-                .changed();
-            *dirty |= ui
-                .selectable_value(
-                    &mut p.theme,
-                    PillTheme::AutoWindows,
-                    Localizer::get("Ui_ThemeAuto"),
-                )
-                .changed();
-        });
+        *dirty |= pick_theme(ui, "Pill_Theme", &mut p.theme);
 
         if ui.button(Localizer::get("Pill_ResetPosition")).clicked() {
             p.pos_x = None;
@@ -2022,6 +2025,8 @@ impl RustyEditorApp {
                     }
                 }
             });
+
+        *dirty |= pick_theme(ui, "Ui_AppTheme", &mut cfg.app_theme);
 
         egui::ComboBox::from_label(Localizer::get("Ui_OledProfile"))
             .selected_text(OledDeviceSpec::from_profile(cfg.device_profile).display_name)
@@ -2524,6 +2529,19 @@ mod tests {
         assert_eq!(h.app.pinned_screen, Some(id));
         h.click(&Localizer::get("Tab_Settings"));
         assert_eq!(h.app.pinned_screen, None);
+    }
+
+    #[test]
+    fn the_window_takes_the_chosen_theme_at_once() {
+        let mut h = Harness::new();
+        h.click(&Localizer::get("Tab_Settings"));
+        for (name, dark) in [("Ui_ThemeDarkSteel", true), ("Ui_ThemeLight", false)] {
+            h.click(&Localizer::get(name));
+            h.frame(Vec::new());
+            assert_eq!(h.ctx.style().visuals.dark_mode, dark, "{name}");
+        }
+        h.click(&Localizer::get("Ui_ThemeAuto"));
+        assert_eq!(h.app.cfg.app_theme, PillTheme::AutoWindows);
     }
 
     #[test]

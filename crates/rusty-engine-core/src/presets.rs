@@ -27,6 +27,7 @@ impl AppConfig {
             minimize_to_tray_on_close: defaults.minimize_to_tray_on_close,
             start_with_windows: false,
             pin_edited_screen: defaults.pin_edited_screen,
+            app_theme: defaults.app_theme,
             start_with_windows_elevated: false,
             updater: UpdaterConfig::default(),
             presets: Vec::new(),
@@ -82,6 +83,7 @@ impl AppConfig {
             minimize_to_tray_on_close: current.minimize_to_tray_on_close,
             start_with_windows: current.start_with_windows,
             pin_edited_screen: current.pin_edited_screen,
+            app_theme: current.app_theme,
             start_with_windows_elevated: current.start_with_windows_elevated,
             updater: current.updater,
             presets: current.presets,
@@ -136,7 +138,8 @@ impl AppConfig {
     }
 
     /// Prepares an imported file to replace `current`: own presets stay, those of the file are
-    /// added if their name is free, and autostart keeps showing what is set in Windows.
+    /// added if their name is free, the window keeps its theme, and autostart keeps showing what is
+    /// set in Windows.
     pub fn adopt_import(mut self, current: &AppConfig) -> AppConfig {
         let imported = std::mem::replace(&mut self.presets, current.presets.clone());
         for preset in imported {
@@ -145,6 +148,7 @@ impl AppConfig {
             }
         }
         self.active_preset = None;
+        self.app_theme = current.app_theme;
         self.start_with_windows = current.start_with_windows;
         self.start_with_windows_elevated = current.start_with_windows_elevated;
         self
@@ -156,6 +160,7 @@ mod tests {
     use super::*;
     use crate::config::{ConfigPresets, ConfigService};
     use crate::localization::Localizer;
+    use crate::models::PillTheme;
     use crate::models::TemperatureUnit;
 
     fn config() -> AppConfig {
@@ -235,6 +240,7 @@ mod tests {
         let mut own = config();
         own.save_preset("Mine");
         own.start_with_windows = true;
+        own.app_theme = PillTheme::Light;
         assert!(own.without_presets().presets.is_empty());
 
         let mut file = config();
@@ -245,6 +251,13 @@ mod tests {
         assert_eq!(names, ["Mine", "Theirs"]);
         assert_eq!(merged.active_preset, None);
         assert!(merged.start_with_windows);
+        assert_eq!(merged.app_theme, PillTheme::Light);
+
+        let mut switched = own.clone();
+        switched.app_theme = PillTheme::DarkSteel;
+        assert!(!switched.is_active_preset_modified());
+        switched.apply_preset("Mine");
+        assert_eq!(switched.app_theme, PillTheme::DarkSteel);
     }
 
     #[test]

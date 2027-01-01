@@ -169,6 +169,7 @@ pub enum PillOrientation {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
+/// Theme of the pill and of the app window.
 pub enum PillTheme {
     DarkSteel,
     Light,
@@ -664,6 +665,8 @@ pub struct AppConfig {
     /// The editor keeps the edited screen on the keyboard.
     #[serde(default = "default_true")]
     pub pin_edited_screen: bool,
+    #[serde(default)]
+    pub app_theme: PillTheme,
     /// Saved by the user, see `presets.rs`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub presets: Vec<Preset>,
@@ -732,6 +735,7 @@ impl Default for AppConfig {
             updater: UpdaterConfig::default(),
             screens: Vec::new(),
             pin_edited_screen: true,
+            app_theme: PillTheme::AutoWindows,
             presets: Vec::new(),
             active_preset: None,
         }
