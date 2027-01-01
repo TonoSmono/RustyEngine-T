@@ -407,6 +407,39 @@ fn screens_of_wireless_devices_are_skipped_while_those_are_off() {
 }
 
 #[test]
+fn wireless_metrics_give_their_place_to_the_others_while_those_are_off() {
+    let mut screen = ConfigPresets::create_default().screens[0].clone();
+    screen.layout = LayoutTemplate::TwoLines;
+    screen.slots.truncate(2);
+    let (ram, dpi) = (MetricType::RamPercent, MetricType::MouseDpi);
+    let none = MetricType::None;
+    let mut shown = |first: [MetricType; 2], second: [MetricType; 2]| {
+        for (slot, [primary, secondary]) in screen.slots.iter_mut().zip([first, second]) {
+            slot.primary_metric = primary;
+            slot.secondary_metric = secondary;
+        }
+        let slots = screen.clone().without_peripherals().slots;
+        slots
+            .iter()
+            .filter(|s| s.is_active())
+            .map(|s| [s.primary_metric, s.secondary_metric])
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(shown([ram, none], [dpi, dpi]), [[ram, none]]);
+    assert_eq!(shown([ram, dpi], [dpi, ram]), [[ram, none], [ram, none]]);
+    // Nothing would be left, so the screen is skipped as a whole.
+    assert_eq!(shown([dpi, none], [dpi, dpi]), [[dpi, none], [dpi, dpi]]);
+
+    // The bars do not draw the second metric, so it does not keep the screen.
+    screen.layout = LayoutTemplate::ProgressBars;
+    for slot in &mut screen.slots {
+        slot.primary_metric = MetricType::MouseBattery;
+        slot.secondary_metric = ram;
+    }
+    assert!(screen.is_peripherals_only());
+}
+
+#[test]
 fn former_name_of_the_wireless_screen_still_follows_the_language() {
     let mut cfg = ConfigPresets::create_default();
     let screen = cfg

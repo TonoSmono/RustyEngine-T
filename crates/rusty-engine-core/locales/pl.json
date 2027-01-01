@@ -241,6 +241,7 @@
   "Slot_Icon": "Ikona",
   "Slot_Label": "Etykieta (puste = auto)",
   "Slot_NoGraph": "Ta wartość nie ma wykresu",
+  "Slot_PeripheralsOff": "Niewidoczne: urządzenia bezprzewodowe są wyłączone",
   "Slot_PickDevice": "Urządzenie:",
   "Slot_PickSensor": "Wybierz konkretny sensor sprzętowy:",
   "Slot_Primary": "Główny parametr",

@@ -248,6 +248,11 @@ impl<P: SnapshotProvider, G: GameSenseClientApi> ScreenSchedulerService<P, G> {
                 )
             };
 
+            let active_screen = if cfg.peripherals.enabled {
+                active_screen
+            } else {
+                active_screen.map(ScreenConfig::without_peripherals)
+            };
             let shift = Self::compute_pixel_shift(&mut s, &cfg, utc_now);
             s.alert_flash_phase = !s.alert_flash_phase;
             let flash_phase = s.alert_flash_phase;

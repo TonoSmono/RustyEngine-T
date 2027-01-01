@@ -241,6 +241,7 @@
   "Slot_Icon": "Icon",
   "Slot_Label": "Label (empty = auto)",
   "Slot_NoGraph": "This metric has no graph",
+  "Slot_PeripheralsOff": "Not shown: wireless peripherals are turned off",
   "Slot_PickDevice": "Device:",
   "Slot_PickSensor": "Choose a specific hardware sensor:",
   "Slot_Primary": "Primary metric",

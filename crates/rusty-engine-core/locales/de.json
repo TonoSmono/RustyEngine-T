@@ -241,6 +241,7 @@
   "Slot_Icon": "Symbol",
   "Slot_Label": "Beschriftung (leer = auto)",
   "Slot_NoGraph": "Für diesen Wert gibt es kein Diagramm",
+  "Slot_PeripheralsOff": "Nicht angezeigt: kabellose Peripherie ist aus",
   "Slot_PickDevice": "Gerät:",
   "Slot_PickSensor": "Bestimmten Hardwaresensor auswählen:",
   "Slot_Primary": "Hauptwert",

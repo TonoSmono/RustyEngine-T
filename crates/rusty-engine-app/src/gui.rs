@@ -404,6 +404,7 @@ impl RustyEditorApp {
         let wanted = (self.cfg.pin_edited_screen && self.editing_screen && focused)
             .then(|| self.cfg.screens.get(self.selected_screen_idx))
             .flatten()
+            .filter(|s| self.cfg.peripherals.enabled || !s.is_peripherals_only())
             .map(|s| s.id.clone());
         if wanted != self.pinned_screen {
             self.pinned_screen = wanted.clone();
@@ -1483,6 +1484,9 @@ impl RustyEditorApp {
                         .show_ui(&mut cols[1], |ui| {
                             for m in MetricCatalog::ALL {
                                 let current = slot.primary_metric == m.metric_type;
+                                if wireless_off && m.metric_type.is_peripheral() && !current {
+                                    continue;
+                                }
                                 if ui.selectable_label(current, m.display_name()).clicked()
                                     && !current
                                 {
@@ -1519,6 +1523,12 @@ impl RustyEditorApp {
                                     {
                                         continue;
                                     }
+                                    if wireless_off
+                                        && m.metric_type.is_peripheral()
+                                        && slot.secondary_metric != m.metric_type
+                                    {
+                                        continue;
+                                    }
                                     *dirty |= ui
                                         .selectable_value(
                                             &mut slot.secondary_metric,
@@ -1534,7 +1544,21 @@ impl RustyEditorApp {
                     } else {
                         MetricType::None
                     };
-                    if slot.primary_metric.needs_source() || secondary.needs_source() {
+                    if wireless_off {
+                        let used = [slot.primary_metric, secondary];
+                        if used.iter().any(|m| m.is_peripheral()) {
+                            cols[1].weak(Localizer::get("Slot_PeripheralsOff"));
+                        }
+                        if !used
+                            .iter()
+                            .any(|m| *m != MetricType::None && !m.is_peripheral())
+                        {
+                            continue;
+                        }
+                    }
+                    let needs_source =
+                        |m: MetricType| m.needs_source() && !(wireless_off && m.is_peripheral());
+                    if needs_source(slot.primary_metric) || needs_source(secondary) {
                         *dirty |=
                             pick_slot_source(&mut cols[1], s_idx, slot, all_sensors, peripherals);
                     }
@@ -1623,12 +1647,15 @@ impl RustyEditorApp {
     ) {
         ui.heading(Localizer::get("Pill_Title"));
         ui.add_space(6.0);
-        *dirty |= switch(
-            ui,
-            &mut cfg.pill_widget.enabled,
-            Localizer::get("Pill_Enable"),
-        )
-        .changed();
+        let wireless_on = cfg.peripherals.enabled;
+        ui.add_enabled_ui(wireless_on, |ui| {
+            *dirty |= switch(
+                ui,
+                &mut cfg.pill_widget.enabled,
+                Localizer::get("Pill_Enable"),
+            )
+            .changed();
+        });
         ui.add_space(6.0);
 
         // Live preview of the Floating Pill Widget directly inside the editor!
@@ -1662,7 +1689,7 @@ impl RustyEditorApp {
 
         ui.add_space(8.0);
         let p = &mut cfg.pill_widget;
-        if !p.enabled {
+        if !p.enabled || !wireless_on {
             ui.disable();
         }
         *dirty |= ui
@@ -1798,6 +1825,9 @@ impl RustyEditorApp {
             self.send_command(IpcCommand::GetDiagnosticReport);
         }
 
+        if !cfg.peripherals.enabled {
+            return;
+        }
         ui.separator();
         if peripherals.is_empty() {
             ui.label(Localizer::get("Peripherals_NoneDetected"));
@@ -2594,6 +2624,7 @@ mod tests {
         h.app.cfg.peripherals.enabled = false;
         h.app.cfg.save_preset("Gaming");
         h.app.cfg.screens[0].layout = LayoutTemplate::ProgressBars;
+        h.app.cfg.screens[0].slots[0].primary_metric = MetricType::MouseDpi;
         h.app.cfg.screens[2].name = "Ш".repeat(60);
         h.app.cfg.screens[2].name_key = None;
         let before = Localizer::current_language();
@@ -2662,9 +2693,46 @@ mod tests {
         h.find(&Localizer::get("Pill_PeripheralsOff"));
         let pill = h.app.cfg.pill_widget.enabled;
         h.click(&Localizer::get("Pill_Enable"));
-        assert_eq!(h.app.cfg.pill_widget.enabled, !pill);
+        assert_eq!(h.app.cfg.pill_widget.enabled, pill);
         h.click(&Localizer::get("Tab_Screens"));
         h.find(&Localizer::get("Screens_Hidden"));
+    }
+
+    #[test]
+    fn wireless_metrics_are_offered_only_while_the_devices_are_on() {
+        let mut h = Harness::new();
+        let note = Localizer::get("Slot_PeripheralsOff");
+        let dpi = MetricCatalog::get(MetricType::MouseDpi).display_name();
+        let cpu = MetricCatalog::get(MetricType::CpuLoad).display_name();
+        let slot = &mut h.app.cfg.screens[0].slots[0];
+        slot.primary_metric = MetricType::CpuLoad;
+        slot.secondary_metric = MetricType::MouseDpi;
+        h.frame(Vec::new());
+        assert_eq!((h.count(&note), h.count(&dpi)), (0, 1));
+        h.app.cfg.peripherals.enabled = false;
+        h.frame(Vec::new());
+        // Already chosen: still named, with a note. Another field does not offer it.
+        assert_eq!((h.count(&note), h.count(&dpi)), (1, 1));
+        h.app.cfg.screens[0].slots[0].secondary_metric = MetricType::None;
+        h.frame(Vec::new());
+        assert_eq!(h.count(&note), 0);
+        h.click(&cpu);
+        h.frame(Vec::new());
+        assert_eq!(h.count(&dpi), 0);
+    }
+
+    #[test]
+    fn a_screen_of_wireless_devices_is_not_pinned_while_those_are_off() {
+        let mut h = Harness::new();
+        let idx = (h.app.cfg.screens.iter())
+            .position(|s| s.is_peripherals_only())
+            .unwrap();
+        let name = h.names()[idx].clone();
+        h.click(&name);
+        assert!(h.app.pinned_screen.is_some());
+        h.app.cfg.peripherals.enabled = false;
+        h.frame(Vec::new());
+        assert_eq!(h.app.pinned_screen, None);
     }
 
     #[test]

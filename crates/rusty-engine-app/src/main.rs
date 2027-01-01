@@ -954,6 +954,7 @@ fn main() {
     let mut last_tray_paused = false;
     let mut last_tray_lang = Localizer::current_language();
     let mut last_tray_update_ver: Option<String> = None;
+    let mut last_tray_peripherals = true;
     // Wait 30s after startup before evaluating the 24h background auto-update schedule.
     let mut next_auto_check = Instant::now() + Duration::from_secs(30);
 
@@ -1037,6 +1038,15 @@ fn main() {
                 });
                 last_tray_update_ver = cur_update_ver;
             }
+        }
+
+        // The pill shows only wireless devices.
+        let peripherals_on = config.lock().map_or(true, |c| c.peripherals.enabled);
+        if peripherals_on != last_tray_peripherals {
+            for item in [&item_pill, &item_pill_lock, &item_pill_ct] {
+                item.set_enabled(peripherals_on);
+            }
+            last_tray_peripherals = peripherals_on;
         }
 
         while let Ok(ev) = TrayIconEvent::receiver().try_recv() {

@@ -853,6 +853,14 @@ impl WidgetSlotConfig {
         }
     }
 
+    pub fn visible_secondary(&self, layout: LayoutTemplate) -> MetricType {
+        if self.shows_secondary(layout) {
+            self.secondary_metric
+        } else {
+            MetricType::None
+        }
+    }
+
     /// Changes the metric. A standard label such as "DL" belongs to the previous one and goes.
     pub fn set_primary_metric(&mut self, metric: MetricType) {
         self.primary_metric = metric;
@@ -1394,10 +1402,34 @@ impl ScreenConfig {
             .iter()
             .take(used)
             .filter(|s| s.is_active())
-            .flat_map(|s| [s.primary_metric, s.secondary_metric])
+            .flat_map(|s| [s.primary_metric, s.visible_secondary(self.layout)])
             .filter(|m| *m != MetricType::None)
             .peekable();
         metrics.peek().is_some() && metrics.all(MetricType::is_peripheral)
+    }
+
+    /// The screen as it looks while wireless devices are turned off: their metrics give their
+    /// place to the others. A screen with nothing else stays as it is, see `is_in_rotation`.
+    pub fn without_peripherals(mut self) -> Self {
+        if self.is_peripherals_only() {
+            return self;
+        }
+        let layout = self.layout;
+        for slot in &mut self.slots {
+            let secondary = slot.visible_secondary(layout);
+            if secondary.is_peripheral() {
+                slot.secondary_metric = MetricType::None;
+            }
+            if slot.primary_metric.is_peripheral() {
+                if secondary == MetricType::None || secondary.is_peripheral() {
+                    slot.enabled = false;
+                } else {
+                    slot.set_primary_metric(secondary);
+                    slot.secondary_metric = MetricType::None;
+                }
+            }
+        }
+        self
     }
 }
 

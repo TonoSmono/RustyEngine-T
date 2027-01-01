@@ -241,6 +241,7 @@
   "Slot_Icon": "Ikona",
   "Slot_Label": "Popisek (prázdný = auto)",
   "Slot_NoGraph": "Tato hodnota nemá graf",
+  "Slot_PeripheralsOff": "Nezobrazuje se: bezdrátové periferie jsou vypnuté",
   "Slot_PickDevice": "Zařízení:",
   "Slot_PickSensor": "Vyberte konkrétní hardwarový senzor:",
   "Slot_Primary": "Hlavní hodnota",
