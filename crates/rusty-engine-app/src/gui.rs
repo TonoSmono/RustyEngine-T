@@ -399,7 +399,7 @@ impl RustyEditorApp {
     fn sync_pinned_screen(&mut self, ctx: &egui::Context) {
         self.editing_screen &= self.tab == ActiveTab::Screens;
         let focused = ctx.input(|i| i.viewport().focused != Some(false));
-        let wanted = (self.editing_screen && focused)
+        let wanted = (self.cfg.pin_edited_screen && self.editing_screen && focused)
             .then(|| self.cfg.screens.get(self.selected_screen_idx))
             .flatten()
             .map(|s| s.id.clone());
@@ -1242,7 +1242,11 @@ impl RustyEditorApp {
                 *dirty = true;
             }
             if ui
-                .button(Localizer::get("Ui_AddPeripheralsScreen"))
+                .add_enabled(
+                    cfg.peripherals.enabled,
+                    egui::Button::new(Localizer::get("Ui_AddPeripheralsScreen")),
+                )
+                .on_disabled_hover_text(Localizer::get("Screens_PeripheralsOff"))
                 .clicked()
             {
                 cfg.screens.push(ConfigPresets::create_peripherals_screen());
@@ -1281,6 +1285,18 @@ impl RustyEditorApp {
             }
         });
         self.render_preset_row(ui, cfg, dirty);
+        if cfg.render_mode == OledRenderMode::TextFallback {
+            ui.horizontal_wrapped(|ui| {
+                ui.label(Localizer::get("Preview_TextModeHint"));
+                if ui
+                    .button(Localizer::get("Preview_EnableGraphics"))
+                    .clicked()
+                {
+                    cfg.render_mode = OledRenderMode::Bitmap;
+                    *dirty = true;
+                }
+            });
+        }
 
         ui.separator();
         let wireless_off = !cfg.peripherals.enabled;
@@ -1339,6 +1355,13 @@ impl RustyEditorApp {
 
             if let Some(screen) = cfg.screens.get_mut(self.selected_screen_idx) {
                 cols[1].heading(Localizer::get("Ui_ScreenEditor"));
+                *dirty |= switch(
+                    &mut cols[1],
+                    &mut cfg.pin_edited_screen,
+                    Localizer::get("Ui_PinEdited"),
+                )
+                .on_hover_text(Localizer::get("Ui_PinEditedHint"))
+                .changed();
                 cols[1].horizontal(|ui| {
                     ui.label(Localizer::get("Ui_Name"));
                     if ui.text_edit_singleline(&mut screen.name).changed() {
@@ -1383,7 +1406,10 @@ impl RustyEditorApp {
                     });
                 cols[1].horizontal(|ui| {
                     if ui
-                        .checkbox(&mut screen.show_icons, Localizer::get("Ui_Icons"))
+                        .add_enabled(
+                            screen.layout.has_icons(),
+                            egui::Checkbox::new(&mut screen.show_icons, Localizer::get("Ui_Icons")),
+                        )
                         .changed()
                     {
                         *dirty = true;
@@ -1425,46 +1451,81 @@ impl RustyEditorApp {
                     if !slot.enabled {
                         continue;
                     }
+                    let before = slot.primary_metric;
                     egui::ComboBox::from_id_salt(("prim", s_idx))
-                        .selected_text(MetricCatalog::get(slot.primary_metric).display_name())
+                        .selected_text(MetricCatalog::get(before).display_name())
                         .show_ui(&mut cols[1], |ui| {
                             for m in MetricCatalog::ALL {
-                                if ui
-                                    .selectable_value(
-                                        &mut slot.primary_metric,
-                                        m.metric_type,
-                                        m.display_name(),
-                                    )
-                                    .changed()
+                                let current = slot.primary_metric == m.metric_type;
+                                if ui.selectable_label(current, m.display_name()).clicked()
+                                    && !current
                                 {
+                                    slot.set_primary_metric(m.metric_type);
                                     *dirty = true;
                                 }
                             }
                         });
-                    egui::ComboBox::from_id_salt(("sec", s_idx))
-                        .selected_text(MetricCatalog::get(slot.secondary_metric).display_name())
-                        .show_ui(&mut cols[1], |ui| {
-                            for m in MetricCatalog::ALL {
-                                if ui
-                                    .selectable_value(
-                                        &mut slot.secondary_metric,
-                                        m.metric_type,
-                                        m.display_name(),
-                                    )
-                                    .changed()
-                                {
-                                    *dirty = true;
+                    // Only the options that change something for this metric and layout follow.
+                    if slot.primary_metric == MetricType::None {
+                        continue;
+                    }
+                    // Other custom sensors than a load have no percentage.
+                    let is_load = slot.primary_metric != MetricType::CustomSensor
+                        || all_sensors
+                            .iter()
+                            .find(|s| Some(&s.identifier) == slot.custom_sensor_id.as_ref())
+                            .is_none_or(|s| {
+                                ["Load", "Level", "Control"].contains(&s.sensor_type.as_str())
+                            });
+                    let has_bar_option = is_load && slot.can_choose_bar(screen.layout);
+                    let is_graph = screen.layout == LayoutTemplate::Sparkline;
+                    let has_graph = is_graph && !slot.primary_metric.is_clock();
+                    let shows_secondary = slot.shows_secondary(screen.layout)
+                        || (screen.layout == LayoutTemplate::HeroSingle && !is_load);
+                    if shows_secondary {
+                        egui::ComboBox::from_id_salt(("sec", s_idx))
+                            .selected_text(MetricCatalog::get(slot.secondary_metric).display_name())
+                            .show_ui(&mut cols[1], |ui| {
+                                for m in MetricCatalog::ALL {
+                                    // Both would show the same sensor.
+                                    if slot.primary_metric.needs_source()
+                                        && m.metric_type.needs_source()
+                                    {
+                                        continue;
+                                    }
+                                    *dirty |= ui
+                                        .selectable_value(
+                                            &mut slot.secondary_metric,
+                                            m.metric_type,
+                                            m.display_name(),
+                                        )
+                                        .changed();
                                 }
-                            }
-                        });
-                    *dirty |= pick_slot_source(&mut cols[1], s_idx, slot, all_sensors, peripherals);
+                            });
+                    }
+                    let secondary = if shows_secondary {
+                        slot.secondary_metric
+                    } else {
+                        MetricType::None
+                    };
+                    if slot.primary_metric.needs_source() || secondary.needs_source() {
+                        *dirty |=
+                            pick_slot_source(&mut cols[1], s_idx, slot, all_sensors, peripherals);
+                    }
+                    if is_graph && !has_graph {
+                        cols[1].weak(Localizer::get("Slot_NoGraph"));
+                    }
+                    let decimals = [slot.primary_metric, secondary]
+                        .into_iter()
+                        .filter_map(MetricType::decimals)
+                        .reduce(|a, b| *a.start().min(b.start())..=*a.end().max(b.end()));
                     cols[1].horizontal(|ui| {
                         ui.label(Localizer::get("Slot_Label"));
                         let mut label = slot.custom_label.clone().unwrap_or_default();
                         if ui
                             .add(
                                 egui::TextEdit::singleline(&mut label)
-                                    .char_limit(12)
+                                    .char_limit(screen.layout.label_chars())
                                     .desired_width(80.0),
                             )
                             .changed()
@@ -1472,53 +1533,54 @@ impl RustyEditorApp {
                             slot.custom_label = (!label.trim().is_empty()).then_some(label);
                             *dirty = true;
                         }
-                        ui.label(Localizer::get("Slot_Decimals"));
-                        for digits in 0..=2u8 {
-                            *dirty |= ui
-                                .selectable_value(
-                                    &mut slot.decimal_places,
-                                    digits,
-                                    digits.to_string(),
-                                )
-                                .changed();
+                        if let Some(decimals) = decimals {
+                            ui.label(Localizer::get("Slot_Decimals"));
+                            let current = slot.decimal_places.max(*decimals.start());
+                            for digits in decimals {
+                                if ui
+                                    .selectable_label(current == digits, digits.to_string())
+                                    .clicked()
+                                    && current != digits
+                                {
+                                    slot.decimal_places = digits;
+                                    *dirty = true;
+                                }
+                            }
                         }
                     });
-                    cols[1].horizontal(|ui| {
-                        if ui
+                    if has_bar_option {
+                        *dirty |= cols[1]
                             .checkbox(
                                 &mut slot.show_progress_bar,
                                 Localizer::get("Ui_ProgressBar"),
                             )
-                            .changed()
-                        {
-                            *dirty = true;
-                        }
-                        if screen.layout == LayoutTemplate::Sparkline {
-                            egui::ComboBox::from_id_salt(("spark", s_idx))
-                                .selected_text(Localizer::get(&format!(
-                                    "SparklineStyle_{:?}",
-                                    slot.sparkline_style
-                                )))
-                                .show_ui(ui, |ui| {
-                                    for st in [
-                                        SparklineStyle::FilledArea,
-                                        SparklineStyle::Line,
-                                        SparklineStyle::Bars,
-                                    ] {
-                                        if ui
-                                            .selectable_value(
-                                                &mut slot.sparkline_style,
-                                                st,
-                                                Localizer::get(&format!("SparklineStyle_{st:?}")),
-                                            )
-                                            .changed()
-                                        {
-                                            *dirty = true;
-                                        }
+                            .changed();
+                    }
+                    if has_graph {
+                        egui::ComboBox::from_id_salt(("spark", s_idx))
+                            .selected_text(Localizer::get(&format!(
+                                "SparklineStyle_{:?}",
+                                slot.sparkline_style
+                            )))
+                            .show_ui(&mut cols[1], |ui| {
+                                for st in [
+                                    SparklineStyle::FilledArea,
+                                    SparklineStyle::Line,
+                                    SparklineStyle::Bars,
+                                ] {
+                                    if ui
+                                        .selectable_value(
+                                            &mut slot.sparkline_style,
+                                            st,
+                                            Localizer::get(&format!("SparklineStyle_{st:?}")),
+                                        )
+                                        .changed()
+                                    {
+                                        *dirty = true;
                                     }
-                                });
-                        }
-                    });
+                                }
+                            });
+                    }
                 }
             }
         });
@@ -1590,9 +1652,12 @@ impl RustyEditorApp {
             .checkbox(&mut p.show_dpi, Localizer::get("Pill_ShowDpi"))
             .changed();
         *dirty |= ui
-            .checkbox(
-                &mut p.show_polling_rate,
-                Localizer::get("Pill_ShowPollingRate"),
+            .add_enabled(
+                p.show_dpi,
+                egui::Checkbox::new(
+                    &mut p.show_polling_rate,
+                    Localizer::get("Pill_ShowPollingRate"),
+                ),
             )
             .changed();
         *dirty |= ui
@@ -1602,9 +1667,12 @@ impl RustyEditorApp {
             .checkbox(&mut p.dim_asleep, Localizer::get("Pill_DimAsleep"))
             .changed();
         *dirty |= ui
-            .checkbox(
-                &mut p.flash_on_dpi_change,
-                Localizer::get("Pill_FlashOnDpi"),
+            .add_enabled(
+                p.show_dpi,
+                egui::Checkbox::new(
+                    &mut p.flash_on_dpi_change,
+                    Localizer::get("Pill_FlashOnDpi"),
+                ),
             )
             .changed();
 
@@ -1829,7 +1897,8 @@ impl RustyEditorApp {
             let mut shown = unit.from_celsius(*threshold_c);
             let range = unit.from_celsius(40.0)..=unit.from_celsius(115.0);
             if ui
-                .add(
+                .add_enabled(
+                    alert.enabled,
                     egui::Slider::new(&mut shown, range)
                         .step_by(1.0)
                         .text(Localizer::format(label, &[unit.symbol()])),
@@ -1840,18 +1909,20 @@ impl RustyEditorApp {
                 *dirty = true;
             }
         }
-        *dirty |= ui
-            .checkbox(
-                &mut cfg.temperature_alert.flash_invert,
-                Localizer::get("Alerts_Flash"),
-            )
-            .changed();
-        *dirty |= ui
-            .checkbox(
+        // Both kinds of alerts are drawn in the same way.
+        let any_alert =
+            cfg.temperature_alert.enabled || (cfg.battery_alert.enabled && cfg.peripherals.enabled);
+        for (value, label) in [
+            (&mut cfg.temperature_alert.flash_invert, "Alerts_Flash"),
+            (
                 &mut cfg.temperature_alert.override_active_screen,
-                Localizer::get("Alerts_Override"),
-            )
-            .changed();
+                "Alerts_Override",
+            ),
+        ] {
+            *dirty |= ui
+                .add_enabled(any_alert, egui::Checkbox::new(value, Localizer::get(label)))
+                .changed();
+        }
 
         let show = |temp_c: Option<f32>| {
             temp_c
@@ -1867,6 +1938,10 @@ impl RustyEditorApp {
 
         ui.separator();
         ui.heading(Localizer::get("Alerts_BatterySection"));
+        if !cfg.peripherals.enabled {
+            ui.label(Localizer::get("Alerts_PeripheralsOff"));
+            ui.disable();
+        }
         *dirty |= ui
             .checkbox(
                 &mut cfg.battery_alert.enabled,
@@ -1874,7 +1949,8 @@ impl RustyEditorApp {
             )
             .changed();
         *dirty |= ui
-            .add(
+            .add_enabled(
+                cfg.battery_alert.enabled,
                 egui::Slider::new(&mut cfg.battery_alert.default_threshold_percent, 5..=40)
                     .text(Localizer::get("Alerts_BatteryThreshold")),
             )
@@ -1991,7 +2067,8 @@ impl RustyEditorApp {
             )
             .changed();
         *dirty |= ui
-            .add(
+            .add_enabled(
+                cfg.enable_pixel_shift,
                 egui::Slider::new(&mut cfg.pixel_shift_interval_minutes, 1..=60)
                     .text(Localizer::get("Ui_PixelShift")),
             )
@@ -2440,9 +2517,28 @@ mod tests {
         let second = h.names()[1].clone();
         h.click(&second);
         let id = h.app.cfg.screens[1].id.clone();
+        assert_eq!(h.app.pinned_screen, Some(id.clone()));
+        h.click(&Localizer::get("Ui_PinEdited"));
+        assert_eq!(h.app.pinned_screen, None);
+        h.click(&Localizer::get("Ui_PinEdited"));
         assert_eq!(h.app.pinned_screen, Some(id));
         h.click(&Localizer::get("Tab_Settings"));
         assert_eq!(h.app.pinned_screen, None);
+    }
+
+    #[test]
+    fn a_clock_is_not_offered_a_progress_bar_or_decimals() {
+        let mut h = Harness::new();
+        let bar = Localizer::get("Ui_ProgressBar");
+        let decimals = Localizer::get("Slot_Decimals");
+        h.app.cfg.screens[0].layout = LayoutTemplate::HeroSingle;
+        h.frame(Vec::new());
+        assert_eq!((h.count(&bar), h.count(&decimals)), (1, 1));
+        let slot = &mut h.app.cfg.screens[0].slots[0];
+        slot.set_primary_metric(MetricType::ClockTime);
+        slot.secondary_metric = MetricType::None;
+        h.frame(Vec::new());
+        assert_eq!((h.count(&bar), h.count(&decimals)), (0, 0));
     }
 
     #[test]

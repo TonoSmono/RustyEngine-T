@@ -1,8 +1,8 @@
-use crate::hardware::{MetricFormatter, MetricHistoryStore};
+use crate::hardware::{FormattedMetric, MetricFormatter, MetricHistoryStore};
 use crate::localization::AppLanguage;
 use crate::models::{
     AlertKind, AlertStatus, AppConfig, HardwareSnapshot, LayoutTemplate, MetricCatalog, MetricType,
-    OledDeviceSpec, PixelIconType, ScreenConfig, SparklineStyle, TemperatureUnit,
+    OledDeviceSpec, PixelIconType, ScreenConfig, SparklineStyle, TemperatureUnit, WidgetSlotConfig,
 };
 
 #[derive(Debug, Clone)]
@@ -807,6 +807,14 @@ impl OledRenderer {
         PixelFont5x7::draw_text_centered(canvas, w / 2, detail_y, &detail, scale);
     }
 
+    /// A clock or a speed has no share of anything to show. A missing reading keeps its bar.
+    fn has_bar(slot: &WidgetSlotConfig, value: &FormattedMetric) -> bool {
+        match slot.primary_metric {
+            MetricType::CustomSensor => value.progress_percent.is_some(),
+            metric => metric.has_percentage(),
+        }
+    }
+
     fn render_two_lines(
         canvas: &mut PixelCanvas,
         screen: &ScreenConfig,
@@ -825,13 +833,6 @@ impl OledRenderer {
             }
 
             let top = top_padding + i as i32 * row_height;
-            let draw_bar = slot.show_progress_bar;
-            let text_y = if draw_bar {
-                top + 2
-            } else {
-                top + (row_height - PixelFont5x7::GLYPH_HEIGHT) / 2
-            };
-
             let primary = MetricFormatter::resolve(
                 snapshot,
                 slot.primary_metric,
@@ -840,6 +841,12 @@ impl OledRenderer {
                 slot.decimal_places,
                 false,
             );
+            let draw_bar = slot.show_progress_bar && Self::has_bar(slot, &primary);
+            let text_y = if draw_bar {
+                top + 2
+            } else {
+                top + (row_height - PixelFont5x7::GLYPH_HEIGHT) / 2
+            };
             let mut x = 2;
 
             if screen.show_icons && slot.show_icon {
@@ -1057,13 +1064,15 @@ impl OledRenderer {
             let bar_height = (row_height - 4).clamp(5, 8);
             let bar_y = top + (row_height - bar_height) / 2;
 
-            canvas.draw_progress_bar(
-                x,
-                bar_y,
-                bar_width,
-                bar_height,
-                primary.progress_percent.unwrap_or(0.0),
-            );
+            if Self::has_bar(slot, &primary) {
+                canvas.draw_progress_bar(
+                    x,
+                    bar_y,
+                    bar_width,
+                    bar_height,
+                    primary.progress_percent.unwrap_or(0.0),
+                );
+            }
             PixelFont5x7::draw_text_right_aligned(canvas, w - 2, text_y, &primary.text);
 
             if screen.show_dividers && i + 1 < active.len() {
@@ -1235,7 +1244,6 @@ impl OledRenderer {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::models::WidgetSlotConfig;
 
     fn screen(layout: LayoutTemplate) -> ScreenConfig {
         let slot = WidgetSlotConfig {
@@ -1272,22 +1280,128 @@ mod tests {
             .to_gamesense_bytes()
     }
 
+    const LAYOUTS: [LayoutTemplate; 6] = [
+        LayoutTemplate::TwoLines,
+        LayoutTemplate::ThreeLines,
+        LayoutTemplate::Grid2x2,
+        LayoutTemplate::ProgressBars,
+        LayoutTemplate::Sparkline,
+        LayoutTemplate::HeroSingle,
+    ];
+
     #[test]
     fn dividers_are_drawn_in_every_layout_that_has_them() {
-        for layout in [
-            LayoutTemplate::TwoLines,
-            LayoutTemplate::ThreeLines,
-            LayoutTemplate::Grid2x2,
-            LayoutTemplate::ProgressBars,
-            LayoutTemplate::Sparkline,
-            LayoutTemplate::HeroSingle,
-        ] {
+        for layout in LAYOUTS {
             let with = screen(layout);
             let mut without = with.clone();
             without.show_dividers = false;
             let differ = pixels(&with) != pixels(&without);
             assert_eq!(differ, layout.has_dividers(), "{layout:?}");
         }
+    }
+
+    /// The editor offers an option only where it changes the picture, and everywhere it does.
+    #[test]
+    fn options_are_offered_exactly_where_they_change_something() {
+        let snapshot = HardwareSnapshot {
+            cpu_load_percent: Some(41.37),
+            cpu_temp_c: Some(51.37),
+            cpu_clock_mhz: Some(4137.0),
+            cpu_power_watts: Some(61.37),
+            gpu_load_percent: Some(41.37),
+            gpu_temp_c: Some(51.37),
+            gpu_hot_spot_temp_c: Some(51.37),
+            gpu_vram_used_mb: Some(3371.0),
+            gpu_vram_total_mb: Some(12000.0),
+            gpu_vram_percent: Some(28.37),
+            gpu_power_watts: Some(61.37),
+            gpu_fan_rpm: Some(1037.0),
+            gpu_fan_percent: Some(41.37),
+            ram_percent: Some(41.37),
+            ram_used_gb: Some(13.37),
+            ram_available_gb: Some(18.0),
+            network_download_bytes_per_sec: Some(137_000.0),
+            network_upload_bytes_per_sec: Some(137_000.0),
+            storage_temp_c: Some(41.37),
+            storage_activity_percent: Some(41.37),
+            storage_free_percent: Some(41.37),
+            motherboard_temp_c: Some(41.37),
+            primary_fan_rpm: Some(1037.0),
+            battery_percent: Some(41.37),
+            ..Default::default()
+        };
+        let draw = |screen: &ScreenConfig| {
+            OledRenderer
+                .render_screen(
+                    screen,
+                    &snapshot,
+                    &MetricHistoryStore::new(8),
+                    &AppConfig::default(),
+                    OledDeviceSpec::from_profile(Default::default()),
+                    &AlertStatus::default(),
+                    false,
+                    0,
+                    0,
+                )
+                .to_gamesense_bytes()
+        };
+        for layout in LAYOUTS {
+            for metric in MetricCatalog::ALL.iter().map(|m| m.metric_type) {
+                if metric == MetricType::None || metric.is_peripheral() || metric.needs_source() {
+                    continue;
+                }
+                let mut base = screen(layout);
+                base.slots.truncate(1);
+                base.slots[0].primary_metric = metric;
+                base.slots[0].secondary_metric = MetricType::None;
+                let changed = |change: &dyn Fn(&mut ScreenConfig)| {
+                    let mut other = base.clone();
+                    change(&mut other);
+                    draw(&base) != draw(&other)
+                };
+                let slot = &base.slots[0];
+                let name = format!("{layout:?} {metric:?}");
+                assert_eq!(
+                    changed(&|s| s.slots[0].show_progress_bar = true),
+                    slot.can_choose_bar(layout),
+                    "{name}: bar"
+                );
+                assert_eq!(
+                    changed(&|s| s.slots[0].secondary_metric = MetricType::CpuTemp),
+                    slot.shows_secondary(layout),
+                    "{name}: second metric"
+                );
+                assert_eq!(
+                    changed(&|s| s.show_icons = false),
+                    layout.has_icons(),
+                    "{name}: icons"
+                );
+                let decimals = metric.decimals();
+                assert_eq!(
+                    changed(&|s| s.slots[0].decimal_places = 1),
+                    decimals.as_ref().is_some_and(|d| *d.start() == 0),
+                    "{name}: one decimal"
+                );
+                assert_eq!(
+                    changed(&|s| s.slots[0].decimal_places = 2),
+                    decimals.is_some(),
+                    "{name}: two decimals"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_new_metric_drops_the_standard_label_of_the_old_one() {
+        let mut slot = WidgetSlotConfig {
+            custom_label: Some("DL".to_string()),
+            ..Default::default()
+        };
+        slot.set_primary_metric(MetricType::ClockTime);
+        assert_eq!(slot.effective_label(), "CLK");
+        slot.custom_label = Some("Kyiv".to_string());
+        slot.set_primary_metric(MetricType::CpuLoad);
+        assert_eq!(slot.effective_label(), "Kyiv");
     }
 
     #[test]

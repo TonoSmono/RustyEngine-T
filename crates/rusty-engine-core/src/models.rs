@@ -661,6 +661,9 @@ pub struct AppConfig {
     pub updater: UpdaterConfig,
     #[serde(default, deserialize_with = "deserialize_null_default")]
     pub screens: Vec<ScreenConfig>,
+    /// The editor keeps the edited screen on the keyboard.
+    #[serde(default = "default_true")]
+    pub pin_edited_screen: bool,
     /// Saved by the user, see `presets.rs`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub presets: Vec<Preset>,
@@ -728,6 +731,7 @@ impl Default for AppConfig {
             pill_widget: PillWidgetConfig::default(),
             updater: UpdaterConfig::default(),
             screens: Vec::new(),
+            pin_edited_screen: true,
             presets: Vec::new(),
             active_preset: None,
         }
@@ -823,6 +827,41 @@ impl WidgetSlotConfig {
             enabled: false,
             primary_metric: MetricType::None,
             ..Default::default()
+        }
+    }
+
+    /// Whether the option to show a progress bar changes anything.
+    pub fn can_choose_bar(&self, layout: LayoutTemplate) -> bool {
+        matches!(
+            layout,
+            LayoutTemplate::TwoLines | LayoutTemplate::HeroSingle
+        ) && self.primary_metric.has_percentage()
+    }
+
+    /// Whether the second metric is drawn. In the large layout a progress bar takes its place.
+    pub fn shows_secondary(&self, layout: LayoutTemplate) -> bool {
+        match layout {
+            LayoutTemplate::TwoLines | LayoutTemplate::ThreeLines | LayoutTemplate::Sparkline => {
+                true
+            }
+            LayoutTemplate::HeroSingle => !(self.show_progress_bar && self.can_choose_bar(layout)),
+            LayoutTemplate::Grid2x2 | LayoutTemplate::ProgressBars => false,
+        }
+    }
+
+    /// Changes the metric. A standard label such as "DL" belongs to the previous one and goes.
+    pub fn set_primary_metric(&mut self, metric: MetricType) {
+        self.primary_metric = metric;
+        let is_standard = self.custom_label.as_deref().is_some_and(|label| {
+            let label = label.trim();
+            ["CT", "GT"].contains(&label)
+                || MetricCatalog::ALL.iter().any(|m| m.short_label == label)
+        });
+        if is_standard {
+            self.custom_label = None;
+        }
+        if metric.needs_source() && self.secondary_metric.needs_source() {
+            self.secondary_metric = MetricType::None;
         }
     }
 
@@ -1267,6 +1306,47 @@ impl HardwareSnapshot {
 }
 
 impl MetricType {
+    /// Whether the value can fill a progress bar. A custom sensor can only if it is a load.
+    pub fn has_percentage(self) -> bool {
+        !matches!(
+            self,
+            Self::None
+                | Self::CpuPower
+                | Self::GpuPower
+                | Self::NetworkDownload
+                | Self::NetworkUpload
+                | Self::MouseDpi
+        ) && !self.is_clock()
+    }
+
+    pub fn is_clock(self) -> bool {
+        matches!(
+            self,
+            Self::ClockTime | Self::ClockTimeShort | Self::ClockDate
+        )
+    }
+
+    /// The fewest and the most decimals that change how the value looks.
+    pub fn decimals(self) -> Option<std::ops::RangeInclusive<u8>> {
+        match self {
+            Self::GpuVramUsed | Self::RamUsedGb => Some(1..=2),
+            Self::None
+            | Self::CpuClock
+            | Self::GpuFanRpm
+            | Self::FanRpm
+            | Self::RamUsedTotal
+            | Self::NetworkDownload
+            | Self::NetworkUpload => None,
+            m if m.is_clock() || m.is_peripheral() => None,
+            _ => Some(0..=2),
+        }
+    }
+
+    /// Whether `custom_sensor_id` says what to show.
+    pub fn needs_source(self) -> bool {
+        matches!(self, Self::CustomSensor | Self::PeripheralBattery)
+    }
+
     /// Battery or DPI of a wireless device.
     pub fn is_peripheral(self) -> bool {
         matches!(
@@ -1285,6 +1365,19 @@ impl LayoutTemplate {
     /// The graph has a frame of its own instead.
     pub fn has_dividers(self) -> bool {
         self != Self::Sparkline
+    }
+
+    pub fn has_icons(self) -> bool {
+        !matches!(self, Self::Grid2x2 | Self::HeroSingle)
+    }
+
+    /// Letters of a label that fit next to the value.
+    pub fn label_chars(self) -> usize {
+        match self {
+            Self::Grid2x2 => 3,
+            Self::ProgressBars => 4,
+            _ => 12,
+        }
     }
 }
 
