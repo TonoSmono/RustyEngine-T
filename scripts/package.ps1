@@ -1,7 +1,7 @@
 <#
-Builds RustyEngine Windows release packages into publish/dist:
-  RustyEngine-<version>-win-x64-setup.exe     Inno Setup 6 installer (with optional PawnIO setup)
-  RustyEngine-<version>-win-x64-portable.zip  Portable archive (RustyEngine.exe + probe CLI + PawnIO setup)
+Builds RustyEngine-T Windows release packages into publish/dist:
+  RustyEngine-T-<version>-win-x64-setup.exe     Inno Setup 6 installer (with optional PawnIO setup)
+  RustyEngine-T-<version>-win-x64-portable.zip  Portable archive (RustyEngine-T.exe + probe CLI + PawnIO setup)
   SHA256SUMS.txt                              SHA-256 checksums for all artifacts
 #>
 param(
@@ -41,8 +41,8 @@ $pawnIoSha256 = '1F519A22E47187F70A1379A48CA604981C4FCF694F4E65B734AAA74A9FBA303
 $pawnIoModulesVersion = '0.2.12'
 $pawnIoModulesSha256 = '09698897CE19B92F1043A2E322CFCF0B1FE823E0B576971B178A65244FB0AF9D'
 
-Write-Host "Building RustyEngine ($Version) in Release mode..."
-cargo build --release --manifest-path (Join-Path $root 'Cargo.toml') --bin RustyEngine --bin rusty-engine-probe
+Write-Host "Building RustyEngine-T ($Version) in Release mode..."
+cargo build --release --manifest-path (Join-Path $root 'Cargo.toml') --bin RustyEngine-T --bin rusty-engine-probe
 if ($LASTEXITCODE -ne 0) { throw "cargo build failed with exit code $LASTEXITCODE" }
 
 if (Test-Path $stage) { Remove-Item $stage -Recurse -Force }
@@ -52,7 +52,7 @@ New-Item -ItemType Directory -Force $dist | Out-Null
 
 $targetDir = if ($env:CARGO_TARGET_DIR) { $env:CARGO_TARGET_DIR } else { Join-Path $root 'target' }
 $targetRelease = Join-Path $targetDir 'release'
-Copy-Item (Join-Path $targetRelease 'RustyEngine.exe') $stage
+Copy-Item (Join-Path $targetRelease 'RustyEngine-T.exe') $stage
 Copy-Item (Join-Path $targetRelease 'rusty-engine-probe.exe') $stage
 Copy-Item (Join-Path $root 'LICENSE.txt') $stage
 Copy-Item (Join-Path $root 'THIRD_PARTY_NOTICES.md') $stage
@@ -102,7 +102,7 @@ The driver is optional: it is needed only for AMD Ryzen and Intel Core CPU tempe
 "@ | Out-File (Join-Path $stage 'PawnIO-NOTICE.txt') -Encoding ascii
 
 # 1. Portable ZIP (consistent clean version naming matching the .exe installer)
-$portableZip = Join-Path $dist "RustyEngine-$cleanVer-win-x64-portable.zip"
+$portableZip = Join-Path $dist "RustyEngine-T-$cleanVer-win-x64-portable.zip"
 if (Test-Path $portableZip) { Remove-Item $portableZip -Force }
 Compress-Archive "$stage/*" $portableZip
 

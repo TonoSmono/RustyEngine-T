@@ -39,7 +39,7 @@ pub fn build_elevated_task_xml(exe_path: &str) -> String {
         r#"<?xml version="1.0" encoding="UTF-16"?>
 <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
   <RegistrationInfo>
-    <Description>Starts RustyEngine minimized with Administrator privileges (no UAC prompt) for full PawnIO hardware telemetry.</Description>
+    <Description>Starts RustyEngine-T minimized with Administrator privileges (no UAC prompt) for full PawnIO hardware telemetry.</Description>
   </RegistrationInfo>
   <Triggers>
     <LogonTrigger>
@@ -181,14 +181,14 @@ mod win_impl {
     use windows::core::PCWSTR;
 
     const RUN_KEY_PATH: &str = "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Run";
-    const APP_REG_NAME: &str = "RustyEngine";
+    const APP_REG_NAME: &str = "RustyEngine-T";
     const LEGACY_REG_NAMES: [&str; 2] = [
         "SteelSeriesEngine.ResourceMonitor",
         "SteelSeries.SysMonitor",
     ];
-    const MUTEX_NAME: &str = "Local\\RustyEngine";
-    const SHOW_EVENT_NAME: &str = "Local\\RustyEngine.Show";
-    const EXIT_EVENT_NAME: &str = "Local\\RustyEngine.Exit";
+    const MUTEX_NAME: &str = "Local\\RustyEngine-T";
+    const SHOW_EVENT_NAME: &str = "Local\\RustyEngine-T.Show";
+    const EXIT_EVENT_NAME: &str = "Local\\RustyEngine-T.Exit";
 
     fn to_wide(s: &str) -> Vec<u16> {
         OsStr::new(s)
@@ -217,7 +217,7 @@ mod win_impl {
     impl SharedSecurityAttrs {
         /// Grants Administrators + SYSTEM full control and Authenticated Users ONLY `SYNCHRONIZE | EVENT_MODIFY_STATE`
         /// (`0x00100002` — no `WRITE_DAC`, no `WRITE_OWNER`, no `DELETE`) at Medium integrity so non-elevated
-        /// Start Menu shortcuts can safely signal `Local\RustyEngine.Show` on an elevated tray instance.
+        /// Start Menu shortcuts can safely signal `Local\RustyEngine-T.Show` on an elevated tray instance.
         fn new_show_event_only() -> Option<Self> {
             let sddl = to_wide("D:(A;;GA;;;BA)(A;;GA;;;SY)(A;;0x00100002;;;AU)S:(ML;;NW;;;ME)");
             let mut sd = PSECURITY_DESCRIPTOR::default();
@@ -534,7 +534,7 @@ mod win_impl {
         }
     }
 
-    const SCHEDULED_TASK_NAME: &str = "RustyEngine";
+    const SCHEDULED_TASK_NAME: &str = "RustyEngine-T";
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
     /// Reads admin-only `ProgramFilesDir` and `ProgramFilesDir (x86)` from HKLM (cannot be spoofed via env vars).
@@ -657,7 +657,7 @@ mod win_impl {
         }
     }
 
-    /// Signals a running RustyEngine daemon in the current logon session to exit cleanly
+    /// Signals a running RustyEngine-T daemon in the current logon session to exit cleanly
     /// (used by the elevated `--apply-per-machine-update` helper right after Inno Setup launches).
     pub fn signal_existing_instance_exit() {
         let e_name = to_wide(EXIT_EVENT_NAME);
@@ -746,7 +746,7 @@ mod win_impl {
         }
     }
 
-    /// Reads the Inno Setup `InstallLocation` for RustyEngine from HKLM or HKCU Uninstall registry.
+    /// Reads the Inno Setup `InstallLocation` for RustyEngine-T from HKLM or HKCU Uninstall registry.
     pub fn read_inno_install_location(hklm: bool) -> Option<PathBuf> {
         use windows::Win32::System::Registry::HKEY_LOCAL_MACHINE;
         let root = if hklm {
@@ -755,7 +755,7 @@ mod win_impl {
             HKEY_CURRENT_USER
         };
         let subkey = to_wide(
-            "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\{8E9D5B42-4A2F-4F87-9D6E-2D57F2A4C901}_is1",
+            "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\{69444901-5D73-4C48-9D3F-DE873BFD80EC}_is1",
         );
         let val_name = to_wide("InstallLocation");
         let mut hkey = HKEY::default();
@@ -791,7 +791,7 @@ mod win_impl {
         None
     }
 
-    /// Returns true if the elevated `RustyEngine` Windows Scheduled Task exists.
+    /// Returns true if the elevated `RustyEngine-T` Windows Scheduled Task exists.
     pub fn is_elevated_startup_enabled() -> bool {
         use std::os::windows::process::CommandExt;
         Command::new(system32_schtasks_path())
@@ -803,7 +803,7 @@ mod win_impl {
     }
 
     /// Enables or disables elevated logon autostart via Windows Task Scheduler (`HighestAvailable`).
-    /// When non-elevated, elevates our own protected `RustyEngine.exe` (`--install-elevated-task` /
+    /// When non-elevated, elevates our own protected `RustyEngine-T.exe` (`--install-elevated-task` /
     /// `--remove-elevated-task`) so NO Task XML is ever written to user-writable `%TEMP%` before UAC.
     pub fn set_elevated_startup_enabled(enabled: bool) -> Result<(), String> {
         use std::os::windows::process::CommandExt;
@@ -1045,21 +1045,23 @@ mod tests {
 
     #[test]
     fn task_xml_sets_unlimited_runtime_and_battery_safe_flags() {
-        let xml = build_elevated_task_xml(r"C:\Program Files\RustyEngine\RustyEngine.exe");
+        let xml = build_elevated_task_xml(r"C:\Program Files\RustyEngine-T\RustyEngine-T.exe");
         assert!(xml.contains("<RunLevel>HighestAvailable</RunLevel>"));
         assert!(xml.contains("<LogonType>InteractiveToken</LogonType>"));
         assert!(xml.contains("<ExecutionTimeLimit>PT0S</ExecutionTimeLimit>"));
         assert!(xml.contains("<DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>"));
-        assert!(xml.contains(r"<Command>C:\Program Files\RustyEngine\RustyEngine.exe</Command>"));
+        assert!(
+            xml.contains(r"<Command>C:\Program Files\RustyEngine-T\RustyEngine-T.exe</Command>")
+        );
     }
 
     #[test]
     fn protected_install_dir_rejects_user_writable_paths() {
         assert!(is_exe_in_protected_install_dir(Path::new(
-            r"C:\Program Files\RustyEngine\RustyEngine.exe"
+            r"C:\Program Files\RustyEngine-T\RustyEngine-T.exe"
         )));
         assert!(!is_exe_in_protected_install_dir(Path::new(
-            r"C:\Users\Alice\Downloads\RustyEngine\RustyEngine.exe"
+            r"C:\Users\Alice\Downloads\RustyEngine-T\RustyEngine-T.exe"
         )));
     }
 

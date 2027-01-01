@@ -53,8 +53,8 @@ pub struct GameSenseClient {
 }
 
 impl GameSenseClient {
-    pub const GAME_NAME: &'static str = "RUSTY_ENGINE";
-    pub const GAME_DISPLAY_NAME: &'static str = "RustyEngine";
+    pub const GAME_NAME: &'static str = "RUSTY_ENGINE_T";
+    pub const GAME_DISPLAY_NAME: &'static str = "RustyEngine-T";
     pub const BITMAP_EVENT_NAME: &'static str = "OLED_BITMAP_UPDATE";
     pub const TEXT_EVENT_NAME: &'static str = "OLED_TEXT_UPDATE";
 
@@ -217,7 +217,7 @@ impl GameSenseClientApi for GameSenseClient {
         let metadata = json!({
             "game": Self::GAME_NAME,
             "game_display_name": Self::GAME_DISPLAY_NAME,
-            "developer": "mmadej20",
+            "developer": "TonoSmono",
             "deinitialize_timer_length_ms": 15000
         });
 

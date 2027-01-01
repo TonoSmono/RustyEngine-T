@@ -280,17 +280,17 @@ impl ConfigService {
         if let Ok(appdata) = std::env::var("APPDATA")
             && !appdata.trim().is_empty()
         {
-            return PathBuf::from(appdata).join("RustyEngine");
+            return PathBuf::from(appdata).join("RustyEngine-T");
         }
         if let Ok(xdg) = std::env::var("XDG_CONFIG_HOME")
             && !xdg.trim().is_empty()
         {
-            return PathBuf::from(xdg).join("RustyEngine");
+            return PathBuf::from(xdg).join("RustyEngine-T");
         }
         if let Ok(home) = std::env::var("HOME") {
-            return PathBuf::from(home).join(".config").join("RustyEngine");
+            return PathBuf::from(home).join(".config").join("RustyEngine-T");
         }
-        PathBuf::from("RustyEngine")
+        PathBuf::from("RustyEngine-T")
     }
 
     pub fn new(custom_path: Option<PathBuf>) -> Self {
@@ -303,25 +303,32 @@ impl ConfigService {
         let dir = Self::default_app_data_dir();
         let config_file_path = dir.join("config.json");
 
-        // One-time seamless migration from SteelSeriesEngine.ResourceMonitor or legacy SteelSeries.SysMonitor
-        if !config_file_path.exists()
-            && let Some(parent) = dir.parent()
-        {
-            for legacy_dir in [
-                "SteelSeriesEngine.ResourceMonitor",
-                "SteelSeries.SysMonitor",
-            ] {
-                let legacy_file = parent.join(legacy_dir).join("config.json");
-                if legacy_file.exists() {
-                    if fs::create_dir_all(&dir).is_ok() {
-                        let _ = fs::copy(&legacy_file, &config_file_path);
-                    }
-                    break;
-                }
-            }
+        if !config_file_path.exists() {
+            Self::adopt_legacy_config(&dir);
         }
 
         Self { config_file_path }
+    }
+
+    /// Copies the settings of the program's earlier names: upstream RustyEngine and the builds of
+    /// this fork before its own name, then the C# versions.
+    fn adopt_legacy_config(dir: &Path) {
+        let Some(parent) = dir.parent() else {
+            return;
+        };
+        let legacy = [
+            "RustyEngine",
+            "SteelSeriesEngine.ResourceMonitor",
+            "SteelSeries.SysMonitor",
+        ]
+        .map(|name| parent.join(name).join("config.json"))
+        .into_iter()
+        .find(|file| file.exists());
+        if let Some(file) = legacy
+            && fs::create_dir_all(dir).is_ok()
+        {
+            let _ = fs::copy(file, dir.join("config.json"));
+        }
     }
 
     pub fn config_file_path(&self) -> &Path {
@@ -464,5 +471,28 @@ impl ConfigService {
                 });
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn settings_of_the_earlier_names_are_copied_and_the_originals_stay() {
+        let root =
+            std::env::temp_dir().join(format!("rusty_engine_legacy_{}", Uuid::new_v4().simple()));
+        for (name, text) in [
+            ("SteelSeriesEngine.ResourceMonitor", "old"),
+            ("RustyEngine", "new"),
+        ] {
+            fs::create_dir_all(root.join(name)).unwrap();
+            fs::write(root.join(name).join("config.json"), text).unwrap();
+        }
+        let dir = root.join("RustyEngine-T");
+        ConfigService::adopt_legacy_config(&dir);
+        assert_eq!(fs::read_to_string(dir.join("config.json")).unwrap(), "new");
+        assert!(root.join("RustyEngine").join("config.json").exists());
+        let _ = fs::remove_dir_all(&root);
     }
 }

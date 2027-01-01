@@ -253,7 +253,7 @@ impl PillRenderer {
         }
 
         let (width_f, height_f) = if segments.is_empty() {
-            let empty_text = "RustyEngine";
+            let empty_text = "RustyEngine-T";
             let tw = self.measure_text(empty_text, font_px);
             (pad_x * 2.0 + tw, pad_y * 2.0 + icon_sz + 4.0 * scale)
         } else if pill_cfg.orientation == PillOrientation::Horizontal {
@@ -324,7 +324,7 @@ impl PillRenderer {
                 &mut pixmap,
                 pad_x,
                 (height as f32 - font_px) / 2.0,
-                "RustyEngine",
+                "RustyEngine-T",
                 font_px,
                 fg,
             );

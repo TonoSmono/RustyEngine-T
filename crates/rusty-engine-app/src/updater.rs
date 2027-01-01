@@ -5,7 +5,7 @@
 //! - Mandatory `SHA256SUMS.txt` verification + mandatory Ed25519 signature verification when
 //!   `RUSTY_ENGINE_RELEASE_PUBKEY` is compiled in (fail-closed)
 //! - Zero-TOCTOU Per-Machine upgrade: non-elevated callers elevate the protected Program Files
-//!   `RustyEngine.exe --apply-per-machine-update` directly (never elevating user-writable downloads),
+//!   `RustyEngine-T.exe --apply-per-machine-update` directly (never elevating user-writable downloads),
 //!   and elevated staging uses a protected admin-only DACL (`D:P(A;OICI;GA;;;BA)(A;OICI;GA;;;SY)`).
 //! - Seamless Inno Setup 6 upgrade (`/VERYSILENT /RELAUNCHAFTERUPDATE` or `/RELAUNCHELEVATED`)
 //! - Safe Portable ZIP auto-replace (strict allowlist extraction with Zip-Slip, Windows reserved-name,
@@ -35,7 +35,7 @@ const MAX_ZIP_UNCOMPRESSED_BYTES: u64 = 150 * 1024 * 1024; // 150 MiB
 /// Files permitted to be extracted and replaced during Portable ZIP auto-update
 /// (never extracts or touches unrelated files).
 const PORTABLE_ALLOWED_REL_PATHS: &[&str] = &[
-    "RustyEngine.exe",
+    "RustyEngine-T.exe",
     "rusty-engine-probe.exe",
     "LICENSE.txt",
     "THIRD_PARTY_NOTICES.md",
@@ -58,8 +58,8 @@ pub struct VerifiedUpdatePayload {
     pub version: String,
     pub install_mode: InstallMode,
     pub staging_dir: PathBuf,
-    /// For Installed mode: path to verified `RustyEngine-<ver>-win-x64-setup.exe`.
-    /// For Portable mode: path to verified extracted `<staging>/extracted/RustyEngine.exe`.
+    /// For Installed mode: path to verified `RustyEngine-T-<ver>-win-x64-setup.exe`.
+    /// For Portable mode: path to verified extracted `<staging>/extracted/RustyEngine-T.exe`.
     pub launch_target: PathBuf,
     pub extracted_dir: Option<PathBuf>,
 }
@@ -85,7 +85,7 @@ fn sanitize_inno_dir_arg(dir: &Path) -> Result<String, String> {
     Ok(stripped.to_string())
 }
 
-/// Detects whether the running `RustyEngine.exe` was installed via Inno Setup (Per-Machine / Per-User)
+/// Detects whether the running `RustyEngine-T.exe` was installed via Inno Setup (Per-Machine / Per-User)
 /// or extracted from a Portable ZIP archive.
 pub fn detect_install_mode() -> InstallMode {
     let Ok(exe) = std::env::current_exe() else {
@@ -121,9 +121,9 @@ fn local_updates_root() -> PathBuf {
     if let Ok(local) = std::env::var("LOCALAPPDATA")
         && !local.trim().is_empty()
     {
-        return PathBuf::from(local).join("RustyEngine").join("updates");
+        return PathBuf::from(local).join("RustyEngine-T").join("updates");
     }
-    std::env::temp_dir().join("RustyEngine-updates")
+    std::env::temp_dir().join("RustyEngine-T-updates")
 }
 
 /// Creates a fresh unique staging directory.
@@ -133,7 +133,7 @@ fn local_updates_root() -> PathBuf {
 fn create_staging_dir() -> Result<PathBuf, String> {
     let id = uuid::Uuid::new_v4().simple().to_string();
     if windows_sys::is_running_as_administrator() {
-        let dir = windows_sys::admin_temp_dir()?.join(format!("RustyEngine-update-{id}"));
+        let dir = windows_sys::admin_temp_dir()?.join(format!("RustyEngine-T-update-{id}"));
         windows_sys::create_admin_only_dir(&dir)?;
         Ok(dir)
     } else {
@@ -165,7 +165,7 @@ fn validated_cleanup_dir(candidate: &Path) -> Option<PathBuf> {
         && let Ok(admin_canon) = fs::canonicalize(&admin_tmp)
     {
         let prefix = format!(
-            "{}\\rustyengine-update-",
+            "{}\\rustyengine-t-update-",
             normalize_dir_for_cmp(&admin_canon)
         );
         if canon_norm.starts_with(&prefix) && canon_norm.len() > prefix.len() {
@@ -207,8 +207,8 @@ fn sweep_stale_dirs_in(root: &Path, name_prefix: Option<&str>, cutoff: Duration)
 }
 
 /// Cleans up an explicit post-update staging directory (strictly validated + brief retry for
-/// exiting portable helper), any leftover `RustyEngine.exe.old`, and stale >24h staging directories
-/// (including `%SystemRoot%\Temp\RustyEngine-update-*` when running elevated).
+/// exiting portable helper), any leftover `RustyEngine-T.exe.old`, and stale >24h staging directories
+/// (including `%SystemRoot%\Temp\RustyEngine-T-update-*` when running elevated).
 pub fn cleanup_stale_update_dirs(explicit_cleanup_dir: Option<&Path>) {
     if let Some(dir) = explicit_cleanup_dir
         && let Some(valid_canon) = validated_cleanup_dir(dir)
@@ -224,7 +224,7 @@ pub fn cleanup_stale_update_dirs(explicit_cleanup_dir: Option<&Path>) {
     if let Ok(exe) = std::env::current_exe()
         && let Some(dir) = exe.parent()
     {
-        for leftover in ["RustyEngine.exe.old", "RustyEngine.exe.new"] {
+        for leftover in ["RustyEngine-T.exe.old", "RustyEngine-T.exe.new"] {
             let candidate = dir.join(leftover);
             if fs::symlink_metadata(&candidate).is_ok_and(|m| m.file_type().is_file()) {
                 let _ = fs::remove_file(candidate);
@@ -237,7 +237,7 @@ pub fn cleanup_stale_update_dirs(explicit_cleanup_dir: Option<&Path>) {
     if windows_sys::is_running_as_administrator()
         && let Ok(admin_tmp) = windows_sys::admin_temp_dir()
     {
-        sweep_stale_dirs_in(&admin_tmp, Some("rustyengine-update-"), cutoff);
+        sweep_stale_dirs_in(&admin_tmp, Some("rustyengine-t-update-"), cutoff);
     }
 }
 
@@ -387,9 +387,9 @@ where
             if cancel.load(Ordering::Relaxed) {
                 return Err("Update cancelled".to_string());
             }
-            let staged_exe = extracted_dir.join("RustyEngine.exe");
+            let staged_exe = extracted_dir.join("RustyEngine-T.exe");
             if !staged_exe.is_file() {
-                return Err("Portable update archive is missing RustyEngine.exe".to_string());
+                return Err("Portable update archive is missing RustyEngine-T.exe".to_string());
             }
             Ok(VerifiedUpdatePayload {
                 version: release.version.clone(),
@@ -567,7 +567,7 @@ pub const ELEVATED_UPDATE_UP_TO_DATE_EXIT_CODE: i32 = 2;
 
 /// C1 security fix: when a Per-Machine (Program Files) install is currently running non-elevated,
 /// NEVER download an installer into user-writable `%LOCALAPPDATA%` and elevate it.
-/// Instead, elevate our own protected `RustyEngine.exe --apply-per-machine-update` directly so
+/// Instead, elevate our own protected `RustyEngine-T.exe --apply-per-machine-update` directly so
 /// fetching, Ed25519/SHA-256 verification, and staging all occur above the privilege boundary.
 pub fn launch_elevated_per_machine_self_update(
     include_prereleases: bool,
@@ -576,7 +576,7 @@ pub fn launch_elevated_per_machine_self_update(
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     if !windows_sys::is_exe_in_protected_install_dir(&exe) {
         return Err(
-            "Per-machine elevated update requires RustyEngine to reside in Program Files."
+            "Per-machine elevated update requires RustyEngine-T to reside in Program Files."
                 .to_string(),
         );
     }
@@ -588,7 +588,7 @@ pub fn launch_elevated_per_machine_self_update(
     windows_sys::launch_elevated_and_wait_interruptible(&exe.to_string_lossy(), params, running)
 }
 
-/// Runs inside the elevated `C:\Program Files\RustyEngine\RustyEngine.exe --apply-per-machine-update`
+/// Runs inside the elevated `C:\Program Files\RustyEngine-T\RustyEngine-T.exe --apply-per-machine-update`
 /// helper spawned via UAC from a non-elevated Per-Machine daemon.
 pub fn run_elevated_per_machine_update(
     include_prereleases: bool,
@@ -605,11 +605,11 @@ pub fn run_elevated_per_machine_update(
     }
 
     // Sweep stale >24h elevated staging dirs here too so Per-Machine users who normally run
-    // RustyEngine non-elevated never accumulate old installer copies in %SystemRoot%\Temp.
+    // RustyEngine-T non-elevated never accumulate old installer copies in %SystemRoot%\Temp.
     if let Ok(admin_tmp) = windows_sys::admin_temp_dir() {
         sweep_stale_dirs_in(
             &admin_tmp,
-            Some("rustyengine-update-"),
+            Some("rustyengine-t-update-"),
             Duration::from_secs(24 * 60 * 60),
         );
     }
@@ -722,7 +722,7 @@ pub fn launch_verified_update(
     }
 }
 
-/// Phase 4: Executes inside the newly extracted `RustyEngine.exe --apply-portable-update ...` process.
+/// Phase 4: Executes inside the newly extracted `RustyEngine-T.exe --apply-portable-update ...` process.
 /// Waits for the old daemon PID to exit, swaps allowlisted release files with same-volume atomic
 /// rollback protection, and relaunches the updated binary (or old binary on failure!).
 pub fn apply_portable_update_and_relaunch(
@@ -736,7 +736,7 @@ pub fn apply_portable_update_and_relaunch(
     }
 
     let swap_res = apply_portable_files_swap(source_dir, target_dir);
-    let target_exe = target_dir.join("RustyEngine.exe");
+    let target_exe = target_dir.join("RustyEngine-T.exe");
     let mut cmd = Command::new(&target_exe);
     cmd.arg("--minimized");
     if let Some(staging) = staging_dir {
@@ -755,8 +755,8 @@ fn ensure_not_symlink(path: &Path) -> Result<(), String> {
     }
 }
 
-/// Replaces only allowlisted RustyEngine release files in `target_dir` from `source_dir`,
-/// staging `RustyEngine.exe.new` on the target volume first so rename + rollback is atomic
+/// Replaces only allowlisted RustyEngine-T release files in `target_dir` from `source_dir`,
+/// staging `RustyEngine-T.exe.new` on the target volume first so rename + rollback is atomic
 /// even across drives (`C:` staging -> `D:` portable), while rejecting symlinks/junctions.
 pub fn apply_portable_files_swap(source_dir: &Path, target_dir: &Path) -> Result<(), String> {
     ensure_not_symlink(source_dir)?;
@@ -772,17 +772,19 @@ pub fn apply_portable_files_swap(source_dir: &Path, target_dir: &Path) -> Result
     if src_canon == dst_canon {
         return Err("Source and target directories must differ".to_string());
     }
-    let new_exe = src_canon.join("RustyEngine.exe");
-    let target_exe = dst_canon.join("RustyEngine.exe");
+    let new_exe = src_canon.join("RustyEngine-T.exe");
+    let target_exe = dst_canon.join("RustyEngine-T.exe");
     ensure_not_symlink(&new_exe)?;
     ensure_not_symlink(&target_exe)?;
     if !new_exe.is_file() || !target_exe.is_file() {
-        return Err("Both source and target directories must contain RustyEngine.exe".to_string());
+        return Err(
+            "Both source and target directories must contain RustyEngine-T.exe".to_string(),
+        );
     }
 
-    // 1. Copy new binary to target volume first (`RustyEngine.exe.new`) and sync before renaming old exe!
-    let staged_new_exe = dst_canon.join("RustyEngine.exe.new");
-    let backup_exe = dst_canon.join("RustyEngine.exe.old");
+    // 1. Copy new binary to target volume first (`RustyEngine-T.exe.new`) and sync before renaming old exe!
+    let staged_new_exe = dst_canon.join("RustyEngine-T.exe.new");
+    let backup_exe = dst_canon.join("RustyEngine-T.exe.old");
     ensure_not_symlink(&staged_new_exe)?;
     ensure_not_symlink(&backup_exe)?;
     let _ = fs::remove_file(&staged_new_exe);
@@ -794,12 +796,12 @@ pub fn apply_portable_files_swap(source_dir: &Path, target_dir: &Path) -> Result
             .write(true)
             .create_new(true)
             .open(&staged_new_exe)
-            .map_err(|e| format!("Failed staging RustyEngine.exe.new: {e}"))?;
+            .map_err(|e| format!("Failed staging RustyEngine-T.exe.new: {e}"))?;
         std::io::copy(&mut src_f, &mut dst_f)
-            .map_err(|e| format!("Failed copying RustyEngine.exe.new: {e}"))?;
+            .map_err(|e| format!("Failed copying RustyEngine-T.exe.new: {e}"))?;
         dst_f
             .sync_all()
-            .map_err(|e| format!("Failed flushing RustyEngine.exe.new: {e}"))?;
+            .map_err(|e| format!("Failed flushing RustyEngine-T.exe.new: {e}"))?;
     }
 
     // 2. Rename old exe -> .old (retrying briefly for transient AV/OS locks), then same-volume rename .new -> target
@@ -813,19 +815,21 @@ pub fn apply_portable_files_swap(source_dir: &Path, target_dir: &Path) -> Result
     }
     if !renamed {
         let _ = fs::remove_file(&staged_new_exe);
-        return Err("Timed out waiting for RustyEngine.exe to unlock".to_string());
+        return Err("Timed out waiting for RustyEngine-T.exe to unlock".to_string());
     }
 
     if let Err(err) = fs::rename(&staged_new_exe, &target_exe) {
         let _ = fs::rename(&backup_exe, &target_exe);
         let _ = fs::remove_file(&staged_new_exe);
-        return Err(format!("Failed activating updated RustyEngine.exe: {err}"));
+        return Err(format!(
+            "Failed activating updated RustyEngine-T.exe: {err}"
+        ));
     }
     let _ = fs::remove_file(&backup_exe);
 
     // 3. Update remaining allowlisted companion files (never traversing symlinks or touching unrelated files)
     for &rel in PORTABLE_ALLOWED_REL_PATHS {
-        if rel == "RustyEngine.exe" {
+        if rel == "RustyEngine-T.exe" {
             continue;
         }
         let src_file = src_canon.join(rel);
@@ -978,7 +982,7 @@ mod winhttp {
         accept: &str,
         cancel: &AtomicBool,
     ) -> Result<Option<OpenedResponse>, String> {
-        let agent = to_wide(&format!("RustyEngine/{APP_VERSION}"));
+        let agent = to_wide(&format!("RustyEngine-T/{APP_VERSION}"));
         let session_raw = unsafe {
             let h = WinHttpOpen(
                 PCWSTR(agent.as_ptr()),
@@ -1329,7 +1333,7 @@ mod tests {
         {
             let f = File::create(&ok_zip).unwrap();
             let mut zw = zip::ZipWriter::new(f);
-            zw.start_file("RustyEngine.exe", SimpleFileOptions::default())
+            zw.start_file("RustyEngine-T.exe", SimpleFileOptions::default())
                 .unwrap();
             zw.write_all(b"new-binary").unwrap();
             zw.start_file("pawnio/AMDFamily17.bin", SimpleFileOptions::default())
@@ -1343,7 +1347,7 @@ mod tests {
         let ok_out = base.join("ok_out");
         extract_portable_zip_safely(&ok_zip, &ok_out, &cancel).unwrap();
         assert_eq!(
-            fs::read(ok_out.join("RustyEngine.exe")).unwrap(),
+            fs::read(ok_out.join("RustyEngine-T.exe")).unwrap(),
             b"new-binary"
         );
         assert_eq!(
@@ -1364,24 +1368,24 @@ mod tests {
         fs::create_dir_all(src.join("pawnio")).unwrap();
         fs::create_dir_all(&dst).unwrap();
 
-        fs::write(dst.join("RustyEngine.exe"), b"old-exe").unwrap();
+        fs::write(dst.join("RustyEngine-T.exe"), b"old-exe").unwrap();
         fs::write(dst.join("my_user_notes.txt"), b"keep-me").unwrap();
 
-        fs::write(src.join("RustyEngine.exe"), b"new-exe").unwrap();
+        fs::write(src.join("RustyEngine-T.exe"), b"new-exe").unwrap();
         fs::write(src.join("pawnio/AMDFamily17.bin"), b"new-mod").unwrap();
         fs::write(src.join("unlisted.txt"), b"should-not-copy").unwrap();
 
         apply_portable_files_swap(&src, &dst).unwrap();
 
-        assert_eq!(fs::read(dst.join("RustyEngine.exe")).unwrap(), b"new-exe");
+        assert_eq!(fs::read(dst.join("RustyEngine-T.exe")).unwrap(), b"new-exe");
         assert_eq!(
             fs::read(dst.join("pawnio/AMDFamily17.bin")).unwrap(),
             b"new-mod"
         );
         assert_eq!(fs::read(dst.join("my_user_notes.txt")).unwrap(), b"keep-me");
         assert!(!dst.join("unlisted.txt").exists());
-        assert!(!dst.join("RustyEngine.exe.old").exists());
-        assert!(!dst.join("RustyEngine.exe.new").exists());
+        assert!(!dst.join("RustyEngine-T.exe.old").exists());
+        assert!(!dst.join("RustyEngine-T.exe.new").exists());
 
         let _ = fs::remove_dir_all(&base);
     }
@@ -1389,8 +1393,8 @@ mod tests {
     #[test]
     fn sanitize_inno_dir_arg_strips_verbatim_prefix_and_trailing_backslash() {
         assert_eq!(
-            sanitize_inno_dir_arg(Path::new(r"\\?\C:\Program Files\RustyEngine\")).unwrap(),
-            r"C:\Program Files\RustyEngine"
+            sanitize_inno_dir_arg(Path::new(r"\\?\C:\Program Files\RustyEngine-T\")).unwrap(),
+            r"C:\Program Files\RustyEngine-T"
         );
         assert!(sanitize_inno_dir_arg(Path::new(r#"C:\Bad"Dir"#)).is_err());
     }

@@ -697,7 +697,7 @@ impl Default for UpdaterConfig {
 }
 
 impl AppConfig {
-    /// Version 3 adds `battery_alert`, `peripherals`, and `pill_widget` for RustyEngine.
+    /// Version 3 adds `battery_alert`, `peripherals`, and `pill_widget` for RustyEngine-T.
     pub const CURRENT_VERSION: u32 = 3;
 }
 

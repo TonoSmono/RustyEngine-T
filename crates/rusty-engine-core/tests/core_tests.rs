@@ -569,7 +569,7 @@ fn editor_gui_has_no_hardcoded_visible_labels() {
         "GPU",
         "Language / Jazyk / Sprache / Język / Мова",
         "X",
-        "RustyEngine",
+        "RustyEngine-T",
         "⏭",
         "⏮",
         "▶",

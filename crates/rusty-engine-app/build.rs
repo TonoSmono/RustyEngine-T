@@ -6,9 +6,12 @@ fn main() {
         if icon_path.exists() {
             res.set_icon(icon_path.to_str().unwrap_or_default());
         }
-        res.set("ProductName", "RustyEngine");
-        res.set("FileDescription", "RustyEngine — Hardware Telemetry, Peripheral Battery & DPI Monitor, and SteelSeries OLED Controller");
-        res.set("LegalCopyright", "Copyright (c) mmadej20 — MIT License");
+        res.set("ProductName", "RustyEngine-T");
+        res.set("FileDescription", "RustyEngine-T — Hardware Telemetry, Peripheral Battery & DPI Monitor, and SteelSeries OLED Controller");
+        res.set(
+            "LegalCopyright",
+            "Copyright (c) mmadej20 — MIT License. Fork by TonoSmono",
+        );
         let _ = res.compile();
     }
 }

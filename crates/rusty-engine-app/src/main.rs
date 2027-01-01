@@ -60,7 +60,7 @@ fn main() {
                 std::process::exit(updater::ELEVATED_UPDATE_UP_TO_DATE_EXIT_CODE);
             }
             Err(err) => {
-                eprintln!("RustyEngine elevated update failed: {err}");
+                eprintln!("RustyEngine-T elevated update failed: {err}");
                 std::process::exit(1);
             }
         }
@@ -84,7 +84,7 @@ fn main() {
                     &source,
                     staging_dir.as_deref(),
                 ) {
-                    eprintln!("RustyEngine portable update failed: {err}");
+                    eprintln!("RustyEngine-T portable update failed: {err}");
                     std::process::exit(1);
                 }
             }
@@ -98,7 +98,7 @@ fn main() {
         .any(|a| a.eq_ignore_ascii_case("--install-elevated-task"))
     {
         if let Err(err) = windows_sys::set_elevated_startup_enabled(true) {
-            eprintln!("RustyEngine: {err}");
+            eprintln!("RustyEngine-T: {err}");
             std::process::exit(1);
         }
         return;
@@ -108,7 +108,7 @@ fn main() {
         .any(|a| a.eq_ignore_ascii_case("--remove-elevated-task"))
     {
         if let Err(err) = windows_sys::set_elevated_startup_enabled(false) {
-            eprintln!("RustyEngine: {err}");
+            eprintln!("RustyEngine-T: {err}");
             std::process::exit(1);
         }
         return;
@@ -916,7 +916,11 @@ fn main() {
 
     // 7. System Tray Menu (native Win32 tray-icon + muda)
     let menu = Menu::new();
-    let item_open = MenuItem::new(Localizer::format("Tray_Open", &["RustyEngine"]), true, None);
+    let item_open = MenuItem::new(
+        Localizer::format("Tray_Open", &["RustyEngine-T"]),
+        true,
+        None,
+    );
     let item_update = MenuItem::new(Localizer::get("Tray_CheckUpdates"), true, None);
     let item_pause = MenuItem::new(Localizer::get("Tray_Pause"), true, None);
     let item_next = MenuItem::new(Localizer::get("Tray_Next"), true, None);
@@ -945,7 +949,7 @@ fn main() {
 
     let _tray_icon = TrayIconBuilder::new()
         .with_menu(Box::new(menu))
-        .with_tooltip("RustyEngine")
+        .with_tooltip("RustyEngine-T")
         .with_icon(create_fallback_tray_icon())
         .build()
         .ok();
@@ -1002,7 +1006,7 @@ fn main() {
             .ok()
             .and_then(|st| st.available_release().map(|r| r.version.clone()));
         if cur_lang != last_tray_lang {
-            item_open.set_text(Localizer::format("Tray_Open", &["RustyEngine"]));
+            item_open.set_text(Localizer::format("Tray_Open", &["RustyEngine-T"]));
             item_update.set_text(match &cur_update_ver {
                 Some(v) => Localizer::format("Tray_UpdateAvailable", &[v]),
                 None => Localizer::get("Tray_CheckUpdates"),

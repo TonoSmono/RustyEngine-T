@@ -280,7 +280,7 @@ impl PeripheralManager {
     /// Generates an anonymized diagnostic report of all enumerated HID collections & detected peripherals
     /// so users can easily submit GitHub issues to add new devices.
     pub fn generate_diagnostic_report(&self) -> String {
-        let mut out = String::from("=== RustyEngine Peripheral Diagnostic Report ===\n");
+        let mut out = String::from("=== RustyEngine-T Peripheral Diagnostic Report ===\n");
         let detected = self.latest_snapshot();
         out.push_str(&format!("Detected peripherals: {}\n", detected.len()));
         for dev in &detected {

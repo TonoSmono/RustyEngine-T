@@ -1,5 +1,5 @@
-; RustyEngine — Windows Installer Script (Inno Setup 6)
-; Builds RustyEngine-<version>-win-x64-setup.exe with EN / CS / DE / PL / UK UI,
+; RustyEngine-T — Windows Installer Script (Inno Setup 6)
+; Builds RustyEngine-T-<version>-win-x64-setup.exe with EN / CS / DE / PL / UK UI,
 ; optional autostart, optional official PawnIO driver install, and clean upgrades.
 
 #ifndef AppVersion
@@ -15,22 +15,22 @@
 #endif
 
 [Setup]
-AppId={{8E9D5B42-4A2F-4F87-9D6E-2D57F2A4C901}
-AppName=RustyEngine
+AppId={{69444901-5D73-4C48-9D3F-DE873BFD80EC}
+AppName=RustyEngine-T
 AppVersion={#AppVersion}
-AppVerName=RustyEngine {#AppVersion}
-AppPublisher=mmadej20
-AppPublisherURL=https://github.com/mmadej20/RustyEngine
-AppSupportURL=https://github.com/mmadej20/RustyEngine/issues
-AppUpdatesURL=https://github.com/mmadej20/RustyEngine/releases
-DefaultDirName={autopf}\RustyEngine
-DefaultGroupName=RustyEngine
+AppVerName=RustyEngine-T {#AppVersion}
+AppPublisher=TonoSmono
+AppPublisherURL=https://github.com/TonoSmono/RustyEngine-T
+AppSupportURL=https://github.com/TonoSmono/RustyEngine-T/issues
+AppUpdatesURL=https://github.com/TonoSmono/RustyEngine-T/releases
+DefaultDirName={autopf}\RustyEngine-T
+DefaultGroupName=RustyEngine-T
 AllowNoIcons=yes
 LicenseFile=..\LICENSE.txt
 OutputDir={#OutDir}
-OutputBaseFilename=RustyEngine-{#AppVersion}-win-x64-setup
+OutputBaseFilename=RustyEngine-T-{#AppVersion}-win-x64-setup
 SetupIconFile=..\assets\app-icon.ico
-UninstallDisplayIcon={app}\RustyEngine.exe
+UninstallDisplayIcon={app}\RustyEngine-T.exe
 Compression=lzma2/ultra64
 SolidCompression=yes
 WizardStyle=modern
@@ -55,11 +55,11 @@ german.GroupAutostart=Windows-Autostart:
 polish.GroupAutostart=Autostart systemu Windows:
 ukrainian.GroupAutostart=Автозапуск Windows:
 
-english.TaskAutostartGroup=Start RustyEngine automatically with Windows (minimized to tray)
-czech.TaskAutostartGroup=Spouštět RustyEngine automaticky s Windows (minimalizovaně v oznamovací oblasti)
-german.TaskAutostartGroup=RustyEngine automatisch mit Windows starten (minimiert im Infobereich)
-polish.TaskAutostartGroup=Uruchamiaj RustyEngine automatycznie z Windows (w zasobniku)
-ukrainian.TaskAutostartGroup=Запускати RustyEngine автоматично з Windows (у треї)
+english.TaskAutostartGroup=Start RustyEngine-T automatically with Windows (minimized to tray)
+czech.TaskAutostartGroup=Spouštět RustyEngine-T automaticky s Windows (minimalizovaně v oznamovací oblasti)
+german.TaskAutostartGroup=RustyEngine-T automatisch mit Windows starten (minimiert im Infobereich)
+polish.TaskAutostartGroup=Uruchamiaj RustyEngine-T automatycznie z Windows (w zasobniku)
+ukrainian.TaskAutostartGroup=Запускати RustyEngine-T автоматично з Windows (у треї)
 
 english.TaskAutostart=Standard user (HKCU Run)
 czech.TaskAutostart=Běžný uživatel (HKCU Run)
@@ -85,11 +85,11 @@ german.TaskDesktopIcon=Desktopverknüpfung erstellen
 polish.TaskDesktopIcon=Utwórz skrót na pulpicie
 ukrainian.TaskDesktopIcon=Створити ярлик на робочому столі
 
-english.LaunchAfterInstall=Launch RustyEngine now
-czech.LaunchAfterInstall=Spustit RustyEngine
-german.LaunchAfterInstall=RustyEngine jetzt starten
-polish.LaunchAfterInstall=Uruchom RustyEngine teraz
-ukrainian.LaunchAfterInstall=Запустити RustyEngine зараз
+english.LaunchAfterInstall=Launch RustyEngine-T now
+czech.LaunchAfterInstall=Spustit RustyEngine-T
+german.LaunchAfterInstall=RustyEngine-T jetzt starten
+polish.LaunchAfterInstall=Uruchom RustyEngine-T teraz
+ukrainian.LaunchAfterInstall=Запустити RustyEngine-T зараз
 
 [Tasks]
 Name: "autostart"; Description: "{cm:TaskAutostartGroup}"; GroupDescription: "{cm:GroupAutostart}"; Check: not IsInAppUpdate
@@ -101,7 +101,7 @@ Name: "pawnio"; Description: "{cm:TaskPawnIo}"; GroupDescription: "Optional Hard
 #endif
 
 [Files]
-Source: "{#StageDir}\RustyEngine.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#StageDir}\RustyEngine-T.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#StageDir}\rusty-engine-probe.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#StageDir}\LICENSE.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#StageDir}\THIRD_PARTY_NOTICES.md"; DestDir: "{app}"; Flags: ignoreversion
@@ -122,28 +122,28 @@ Source: "{#StageDir}\pawnio\COPYING.txt"; DestDir: "{app}\pawnio"; Flags: ignore
 #endif
 
 [Icons]
-Name: "{group}\RustyEngine"; Filename: "{app}\RustyEngine.exe"
-Name: "{group}\{cm:UninstallProgram,RustyEngine}"; Filename: "{uninstallexe}"
-Name: "{autodesktop}\RustyEngine"; Filename: "{app}\RustyEngine.exe"; Tasks: desktopicon; Check: not IsInAppUpdate
+Name: "{group}\RustyEngine-T"; Filename: "{app}\RustyEngine-T.exe"
+Name: "{group}\{cm:UninstallProgram,RustyEngine-T}"; Filename: "{uninstallexe}"
+Name: "{autodesktop}\RustyEngine-T"; Filename: "{app}\RustyEngine-T.exe"; Tasks: desktopicon; Check: not IsInAppUpdate
 
 [Registry]
 ; Clean up legacy SteelSeriesEngine.ResourceMonitor startup entry during migration
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueName: "SteelSeriesEngine.ResourceMonitor"; Flags: deletevalue
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueName: "SteelSeries.SysMonitor"; Flags: deletevalue
-; Register RustyEngine standard autostart when selected (skipped during silent in-app update to preserve user Settings)
-Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "RustyEngine"; ValueData: """{app}\RustyEngine.exe"" --minimized"; Flags: uninsdeletevalue; Tasks: autostart\standard; Check: not IsInAppUpdate
+; Register RustyEngine-T standard autostart when selected (skipped during silent in-app update to preserve user Settings)
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "RustyEngine-T"; ValueData: """{app}\RustyEngine-T.exe"" --minimized"; Flags: uninsdeletevalue; Tasks: autostart\standard; Check: not IsInAppUpdate
 
 [Run]
-Filename: "{app}\RustyEngine.exe"; Parameters: "--install-elevated-task"; Flags: runhidden waituntilterminated; Tasks: autostart\admin; Check: not IsInAppUpdate
+Filename: "{app}\RustyEngine-T.exe"; Parameters: "--install-elevated-task"; Flags: runhidden waituntilterminated; Tasks: autostart\admin; Check: not IsInAppUpdate
 #if FileExists(StageDir + "\PawnIO_setup.exe")
 Filename: "{app}\PawnIO_setup.exe"; Description: "{cm:TaskPawnIo}"; StatusMsg: "Installing PawnIO driver..."; Flags: shellexec waituntilterminated; Tasks: pawnio; Check: not IsInAppUpdate
 #endif
-Filename: "{app}\RustyEngine.exe"; Description: "{cm:LaunchAfterInstall}"; Flags: nowait postinstall skipifsilent
-Filename: "{app}\RustyEngine.exe"; Parameters: "--minimized"; Flags: nowait runasoriginaluser; Check: ShouldRelaunchUser
-Filename: "{app}\RustyEngine.exe"; Parameters: "--minimized"; Flags: nowait; Check: ShouldRelaunchElevated
+Filename: "{app}\RustyEngine-T.exe"; Description: "{cm:LaunchAfterInstall}"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\RustyEngine-T.exe"; Parameters: "--minimized"; Flags: nowait runasoriginaluser; Check: ShouldRelaunchUser
+Filename: "{app}\RustyEngine-T.exe"; Parameters: "--minimized"; Flags: nowait; Check: ShouldRelaunchElevated
 
 [UninstallRun]
-Filename: "schtasks.exe"; Parameters: "/Delete /TN ""RustyEngine"" /F"; Flags: runhidden waituntilterminated; RunOnceId: "RemoveRustyEngineTask"
+Filename: "schtasks.exe"; Parameters: "/Delete /TN ""RustyEngine-T"" /F"; Flags: runhidden waituntilterminated; RunOnceId: "RemoveRustyEngineTTask"
 
 [Code]
 function NeedsPawnIo(): Boolean;
@@ -189,12 +189,12 @@ begin
   if IsInAppUpdate() then
   begin
     WaitedMs := 0;
-    while CheckForMutexes('Local\RustyEngine') and (WaitedMs < 25000) do
+    while CheckForMutexes('Local\RustyEngine-T') and (WaitedMs < 25000) do
     begin
       Sleep(100);
       WaitedMs := WaitedMs + 100;
     end;
-    if CheckForMutexes('Local\RustyEngine') then
+    if CheckForMutexes('Local\RustyEngine-T') then
     begin
       Result := False;
       Exit;
@@ -203,7 +203,7 @@ begin
   end
   else
   begin
-    while CheckForMutexes('Local\RustyEngine') do
+    while CheckForMutexes('Local\RustyEngine-T') do
     begin
       if WizardSilent() then
       begin
@@ -211,7 +211,7 @@ begin
         Exit;
       end;
       if MsgBox(
-        FmtMessage(SetupMessage(msgSetupAppRunningError), ['RustyEngine']),
+        FmtMessage(SetupMessage(msgSetupAppRunningError), ['RustyEngine-T']),
         mbError,
         MB_OKCANCEL
       ) = IDCANCEL then
@@ -226,7 +226,7 @@ end;
 function InitializeUninstall(): Boolean;
 begin
   Result := True;
-  while CheckForMutexes('Local\RustyEngine') do
+  while CheckForMutexes('Local\RustyEngine-T') do
   begin
     if UninstallSilent() then
     begin
@@ -234,7 +234,7 @@ begin
       Exit;
     end;
     if MsgBox(
-      FmtMessage(SetupMessage(msgUninstallAppRunningError), ['RustyEngine']),
+      FmtMessage(SetupMessage(msgUninstallAppRunningError), ['RustyEngine-T']),
       mbError,
       MB_OKCANCEL
     ) = IDCANCEL then

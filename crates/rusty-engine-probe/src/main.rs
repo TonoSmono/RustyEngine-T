@@ -10,7 +10,7 @@ use rusty_engine_peripherals::PeripheralManager;
 use rusty_engine_telemetry::TelemetryService;
 
 fn print_help() {
-    println!("RustyEngine Probe CLI v{}", env!("CARGO_PKG_VERSION"));
+    println!("RustyEngine-T Probe CLI v{}", env!("CARGO_PKG_VERSION"));
     println!("Usage:");
     println!(
         "  rusty-engine-probe --list             List detected wireless peripherals (HID / BT / Controllers)"
@@ -53,7 +53,7 @@ fn main() {
         let signing_key = SigningKey::from_bytes(&secret);
         let pub_hex = encode_hex_lower(signing_key.verifying_key().as_bytes());
         let sec_hex = encode_hex_lower(&secret);
-        println!("=== RustyEngine Ed25519 Release Signing Keypair ===");
+        println!("=== RustyEngine-T Ed25519 Release Signing Keypair ===");
         println!("GitHub Actions Variable (RELEASE_SIGNING_PUBLIC_KEY):  {pub_hex}");
         println!("GitHub Actions Secret   (RELEASE_SIGNING_PRIVATE_KEY): {sec_hex}");
         println!("Keep the private key strictly in GitHub Secrets and never commit it to git.");
@@ -172,7 +172,7 @@ fn main() {
             return;
         }
 
-        println!("=== RustyEngine Telemetry Snapshot ===");
+        println!("=== RustyEngine-T Telemetry Snapshot ===");
         println!(
             "PawnIO installed: {}",
             TelemetryService::is_pawnio_installed()

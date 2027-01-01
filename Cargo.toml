@@ -12,8 +12,8 @@ members = [
 version = "2.1.0"
 edition = "2024"
 license = "MIT"
-authors = ["mmadej20"]
-repository = "https://github.com/mmadej20/RustyEngine"
+authors = ["mmadej20", "TonoSmono"]
+repository = "https://github.com/TonoSmono/RustyEngine-T"
 
 [workspace.dependencies]
 bitflags = { version = "2", features = ["serde"] }

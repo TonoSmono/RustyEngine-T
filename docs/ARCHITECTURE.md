@@ -1,6 +1,6 @@
-# RustyEngine Architecture
+# RustyEngine-T Architecture
 
-RustyEngine is designed from the ground up as a **minimal-RAM, zero-runtime-overhead Windows desktop monitor** written in Rust (edition 2024).
+RustyEngine-T is designed from the ground up as a **minimal-RAM, zero-runtime-overhead Windows desktop monitor** written in Rust (edition 2024).
 
 ---
 
@@ -24,13 +24,13 @@ crates/
 
 ## Memory Budget & UI Architecture
 
-A primary engineering goal of RustyEngine is maintaining a **~5–13 MB idle RAM footprint** in the System Tray (compared to 80–250 MB typical for .NET/WPF or Electron/WebView2 apps):
+A primary engineering goal of RustyEngine-T is maintaining a **~5–13 MB idle RAM footprint** in the System Tray (compared to 80–250 MB typical for .NET/WPF or Electron/WebView2 apps):
 
 1. **Background Tray Daemon (`rusty-engine-app/src/main.rs`)**
    - Owns the Windows System Tray (`tray-icon` + `muda`), background peripheral polling thread, telemetry/OLED scheduler thread, and Floating Pill window thread.
    - Performs zero continuous GPU allocations.
 2. **On-Demand `egui` Editor (`rusty-engine-app/src/gui.rs` + `ipc.rs`)**
-   - The configuration & OLED layout editor is launched as a **short-lived child process** (`RustyEngine.exe --editor`) communicating with the tray daemon over an authenticated `127.0.0.1` loopback IPC channel.
+   - The configuration & OLED layout editor is launched as a **short-lived child process** (`RustyEngine-T.exe --editor`) communicating with the tray daemon over an authenticated `127.0.0.1` loopback IPC channel.
    - When closed to tray, the child process exits completely, guaranteeing **100% GPU/OpenGL driver memory release** back to Windows, unlimited re-open cycles (never hitting `winit`'s single-`EventLoop`-per-process restriction), and zero starvation of tray or `SingleInstanceGuard` events.
 3. **Floating Pill Widget (`pill_renderer.rs` + `pill_window.rs`)**
    - Rendered using CPU-based software vector rasterization (`tiny-skia` + `ab_glyph`) into a premultiplied BGRA8888 buffer and presented via Win32 `UpdateLayeredWindow` (`AC_SRC_ALPHA`).
@@ -54,7 +54,7 @@ Every wireless protocol implements a clean module in `rusty-engine-peripherals` 
 
 Wireless gaming mice frequently stop answering queries or report `0%` once they enter deep sleep:
 
-- Every valid live reading (`1..=100%` and valid DPI) is cached in RAM and persisted to `%AppData%\RustyEngine\peripheral_cache.json`.
+- Every valid live reading (`1..=100%` and valid DPI) is cached in RAM and persisted to `%AppData%\RustyEngine-T\peripheral_cache.json`.
 - If a connected dongle reports `0%` or times out while idle, the device transitions to `DeviceStatus::Asleep`, retains its cached percentage and DPI, and optionally dims its segment on the Floating Pill rather than showing `0%` or `??%`.
 
 ---
@@ -84,7 +84,7 @@ Wireless gaming mice frequently stop answering queries or report `0%` once they 
 ### Native Elevated Autostart (`windows_sys.rs`)
 
 - **Standard Mode**: Stores `"<exe>" --minimized` under `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`.
-- **Elevated Administrator Mode**: Registers a Windows Scheduled Task named `RustyEngine` via UTF-16LE Task Scheduler XML with:
+- **Elevated Administrator Mode**: Registers a Windows Scheduled Task named `RustyEngine-T` via UTF-16LE Task Scheduler XML with:
   - `<LogonTrigger>` (interactive user logon)
   - `<LogonType>InteractiveToken</LogonType>` & `<RunLevel>HighestAvailable</RunLevel>` (runs elevated in the user's desktop session with **no UAC prompt**)
   - `<ExecutionTimeLimit>PT0S</ExecutionTimeLimit>` (never killed after 72 hours)
@@ -93,23 +93,23 @@ Wireless gaming mice frequently stop answering queries or report `0%` once they 
 
 ### Config Migration (v2 → v3)
 
-On first launch, if `%AppData%\RustyEngine\config.json` does not exist but `%AppData%\SteelSeriesEngine.ResourceMonitor\config.json` does, `ConfigService` copies and upgrades the legacy configuration to schema v3 automatically while preserving all user OLED screens, slots, language preference, and refresh settings.
+On first launch, if `%AppData%\RustyEngine-T\config.json` does not exist but that of `RustyEngine` or `SteelSeriesEngine.ResourceMonitor` does, `ConfigService` copies and upgrades the legacy configuration to schema v3 automatically while preserving all user OLED screens, slots, language preference, and refresh settings.
 
 ## In-App Updater & Ed25519 Release Verification
 
-RustyEngine includes a zero-idle-RAM in-app updater powered by **GitHub Releases** and native **Windows WinHTTP** (Schannel TLS 1.2/1.3, automatic system proxy):
+RustyEngine-T includes a zero-idle-RAM in-app updater powered by **GitHub Releases** and native **Windows WinHTTP** (Schannel TLS 1.2/1.3, automatic system proxy):
 
 - **Strict URL Allowlist**: Every request and HTTP 3xx redirect hop is validated manually (`WINHTTP_OPTION_REDIRECT_POLICY_NEVER`) against `https://` + `api.github.com`, `github.com`, `objects.githubusercontent.com`, and `release-assets.githubusercontent.com`.
 - **Integrity, Authenticity & Anti-Rollback (Fail-Closed)**:
-  - Every release asset filename is strictly bound to the checked SemVer version (`RustyEngine-{ver}-win-x64-setup.exe` / `-portable.zip`) so a newer tag cannot replay an older signed binary.
+  - Every release asset filename is strictly bound to the checked SemVer version (`RustyEngine-T-{ver}-win-x64-setup.exe` / `-portable.zip`) so a newer tag cannot replay an older signed binary.
   - `SHA256SUMS.txt` verification is mandatory before launching any installer or extracting a portable archive.
   - When `RUSTY_ENGINE_RELEASE_PUBKEY` (64 hex chars) is embedded at build time (via GitHub Actions repository variable `RELEASE_SIGNING_PUBLIC_KEY`), strict Ed25519 verification (`verify_strict`) of `SHA256SUMS.txt.sig` is mandatory.
 - **Privilege-Safe Upgrade Modes**:
-  - **Installed (Inno Setup 6)**: Detects per-machine (`HKLM`) vs per-user (`HKCU`) installs. When running non-elevated under Program Files, elevates our own protected `RustyEngine.exe --apply-per-machine-update` so downloading, verification, and staging happen strictly above the UAC boundary inside an admin-only DACL `%SystemRoot%\Temp` directory (`D:P(A;OICI;GA;;;BA)(A;OICI;GA;;;SY)`). Runs `/VERYSILENT /RELAUNCHAFTERUPDATE` (or `/RELAUNCHELEVATED` when already elevated), waits gracefully for `Local\RustyEngine`, preserves tasks/config, and relaunches minimized.
-  - **Portable ZIP**: Extracts only allowlisted release files with Zip-Slip, Windows reserved-name, symlink, entry-count, and size guards, launches the staged `RustyEngine.exe --apply-portable-update`, swaps allowlisted files via same-volume `.new`/`.old` atomic rename with rollback protection (relaunching the previous binary on failure), and cleans up the staging directory on relaunch.
+  - **Installed (Inno Setup 6)**: Detects per-machine (`HKLM`) vs per-user (`HKCU`) installs. When running non-elevated under Program Files, elevates our own protected `RustyEngine-T.exe --apply-per-machine-update` so downloading, verification, and staging happen strictly above the UAC boundary inside an admin-only DACL `%SystemRoot%\Temp` directory (`D:P(A;OICI;GA;;;BA)(A;OICI;GA;;;SY)`). Runs `/VERYSILENT /RELAUNCHAFTERUPDATE` (or `/RELAUNCHELEVATED` when already elevated), waits gracefully for `Local\RustyEngine-T`, preserves tasks/config, and relaunches minimized.
+  - **Portable ZIP**: Extracts only allowlisted release files with Zip-Slip, Windows reserved-name, symlink, entry-count, and size guards, launches the staged `RustyEngine-T.exe --apply-portable-update`, swaps allowlisted files via same-volume `.new`/`.old` atomic rename with rollback protection (relaunching the previous binary on failure), and cleans up the staging directory on relaunch.
 - **Enabling Ed25519 Signing on GitHub Actions**:
   1. Run `rusty-engine-probe --keygen-release` locally on a trusted machine.
   2. Save the private key as GitHub Actions Secret `RELEASE_SIGNING_PRIVATE_KEY`.
   3. Save the public key as GitHub Actions Variable `RELEASE_SIGNING_PUBLIC_KEY`.
-  4. Future `v*` release tags embed the public key into `RustyEngine.exe` and sign `SHA256SUMS.txt` inside the isolated tag-only `release` job (never exposing the private key to build steps or pull requests).
+  4. Future `v*` release tags embed the public key into `RustyEngine-T.exe` and sign `SHA256SUMS.txt` inside the isolated tag-only `release` job (never exposing the private key to build steps or pull requests).
 
