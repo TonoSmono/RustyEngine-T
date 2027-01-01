@@ -1724,3 +1724,23 @@ impl RustyEditorApp {
         });
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The shortcut, installer, window and tray must all show the same icon.
+    #[test]
+    fn icon_file_matches_the_window_icon() {
+        let ico = include_bytes!("../../../assets/app-icon.ico");
+        let le32 = |o: usize| u32::from_le_bytes(ico[o..o + 4].try_into().unwrap()) as usize;
+        let (rgba, width, _) = create_app_icon_rgba();
+        let entry = (0..usize::from(ico[4]))
+            .map(|i| 6 + i * 16)
+            .find(|&e| u32::from(ico[e]) == width)
+            .expect("icon has the window icon size");
+        let (len, offset) = (le32(entry + 8), le32(entry + 12));
+        let png = tiny_skia::Pixmap::decode_png(&ico[offset..offset + len]).unwrap();
+        assert_eq!(png.data(), rgba.as_slice());
+    }
+}
