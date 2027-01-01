@@ -7,7 +7,7 @@ authors.workspace = true
 repository.workspace = true
 
 [[bin]]
-name = "RustyEngine-T"
+name = "RustyEngine"
 path = "src/main.rs"
 
 [dependencies]

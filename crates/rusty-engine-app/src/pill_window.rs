@@ -310,7 +310,7 @@ mod win_pill {
         std::thread::Builder::new()
             .name("rusty-pill-widget".to_string())
             .spawn(move || {
-                let class_name: Vec<u16> = OsStr::new("RustyEngineTFloatingPillClass")
+                let class_name: Vec<u16> = OsStr::new("RustyEngineFloatingPillClass")
                     .encode_wide()
                     .chain(std::iter::once(0))
                     .collect();

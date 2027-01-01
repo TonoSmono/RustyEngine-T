@@ -1,6 +1,4 @@
-# RustyEngine-T
-
-A fork of [RustyEngine](https://github.com/mmadej20/RustyEngine) by mmadej20, developed on its own.
+# RustyEngine
 
 A lightweight, **100% native Rust** Windows desktop application (formerly `SteelSeriesEngine.ResourceMonitor`) with System Tray integration, an ultra-lightweight **Floating Pill Widget** for wireless peripheral battery & live mouse DPI, broad **USB HID / Bluetooth / Game Controller** battery telemetry, PC hardware monitoring, and customizable 1-bit OLED layouts for SteelSeries devices via the SteelSeries GG (GameSense) API.
 
@@ -31,45 +29,45 @@ A lightweight, **100% native Rust** Windows desktop application (formerly `Steel
   - **Intel Core CPUs** via the same driver + bundled official `IntelMSR.bin` module: package temperature and power.
   - Bounds-checked **HWiNFO64 Shared Memory** support for motherboards, SuperIO fans, the GPU hot spot, and as a fallback for the CPU.
   - Native Windows user-mode NVMe/SATA drive temperatures, CPU utilization, RAM usage, network throughput (with virtual interface filtering), and laptop battery telemetry.
-- **SteelSeries OLED Engine (`RUSTY_ENGINE_T`)**
+- **SteelSeries OLED Engine (`RUSTY_ENGINE`)**
   - 6 crisp 1-bit bitmap layouts (`Two Lines`, `Three Lines`, `2×2 Grid`, `Progress Bars`, `Sparkline`, `Hero / Clock`), 1:1 live preview, OLED Pixel Shift anti-burn-in, temperature alerts, and dedicated peripheral battery / mouse DPI metrics & 7×7 pixel icons.
   - Named presets of all display settings (create, choose, update, rename, delete), plus JSON export / import.
 - **Native Autostart (Standard or Elevated Administrator)**
   - Supports both standard per-user autostart (`HKCU\...\Run`) and **native Elevated Autostart via Windows Task Scheduler** (`ONLOGON`, `HighestAvailable`, `InteractiveToken`, no 72-hour timeout, works on battery).
 - **Multi-Language Interface**: English (default), Czech (`Čeština`), German (`Deutsch`), Polish (`Polski`), and Ukrainian (`Українська`), switchable live without restarting.
-- **Seamless Migration**: On the first start, copies the settings of RustyEngine (`%AppData%\RustyEngine\config.json`) or of v1.x (`%AppData%\SteelSeriesEngine.ResourceMonitor\config.json`) to `%AppData%\RustyEngine-T\config.json` (schema v3) and cleans up legacy startup registry entries.
+- **Seamless Migration from v1.x**: Automatically migrates `%AppData%\SteelSeriesEngine.ResourceMonitor\config.json` to `%AppData%\RustyEngine\config.json` (schema v3) and cleans up legacy startup registry entries.
 
 ## Autostart & Administrator Elevation
 
-RustyEngine-T offers two startup modes (configurable both in the Windows installer and inside **Settings**):
+RustyEngine offers two startup modes (configurable both in the Windows installer and inside **Settings**):
 
 | Mode | Mechanism | UAC Prompt on Login | Interactive Tray & Floating Pill | Full PawnIO CPU Sensors |
 | :--- | :--- | :--- | :--- | :--- |
 | **Standard User** | `HKCU\...\Run` | None | Yes | Requires optional elevation or HWiNFO64 SHM |
-| **As Administrator (Recommended for CPU sensors)** | Windows Task Scheduler (`RustyEngine-T` task: `ONLOGON` + `HighestAvailable` + `InteractiveToken` + `ExecutionTimeLimit=PT0S`) | **None** | **Yes** | **Yes (out of the box)** |
+| **As Administrator (Recommended for CPU sensors)** | Windows Task Scheduler (`RustyEngine` task: `ONLOGON` + `HighestAvailable` + `InteractiveToken` + `ExecutionTimeLimit=PT0S`) | **None** | **Yes** | **Yes (out of the box)** |
 
 > **Why Windows Task Scheduler instead of a Windows Service?**
-> Windows Services run in isolated **Session 0**, which cannot display a System Tray icon, render a Floating Pill overlay, or cleanly interact with user-session Desktop/GameSense handles. A `HighestAvailable` interactive logon task gives RustyEngine-T full administrator privileges for PawnIO CPU sensors immediately at login without any UAC prompt, while keeping full native desktop integration.
+> Windows Services run in isolated **Session 0**, which cannot display a System Tray icon, render a Floating Pill overlay, or cleanly interact with user-session Desktop/GameSense handles. A `HighestAvailable` interactive logon task gives RustyEngine full administrator privileges for PawnIO CPU sensors immediately at login without any UAC prompt, while keeping full native desktop integration.
 
 ### Command-Line Flags
 
 ```powershell
 # Start minimized directly to the System Tray (used by autostart)
-RustyEngine-T.exe --minimized
+RustyEngine.exe --minimized
 
 # Register the elevated Windows Task Scheduler logon task (prompts UAC once if not elevated)
-RustyEngine-T.exe --install-elevated-task
+RustyEngine.exe --install-elevated-task
 
 # Remove the elevated Windows Task Scheduler logon task
-RustyEngine-T.exe --remove-elevated-task
+RustyEngine.exe --remove-elevated-task
 ```
 
 ## Download & Installation
 
-Download the latest release from the [Releases](https://github.com/TonoSmono/RustyEngine-T/releases) page:
+Download the latest release from the [Releases](https://github.com/mmadej20/RustyEngine/releases) page:
 
-- **`RustyEngine-T-<version>-win-x64-setup.exe`** — Native Windows installer (Inno Setup 6, English / Czech / German / Polish / Ukrainian UI, per-user or per-machine install, Standard or Administrator Task Scheduler autostart, and optional official `PawnIO_setup.exe` installation).
-- **`RustyEngine-T-<version>-win-x64-portable.zip`** — Standalone portable archive (no installation required).
+- **`RustyEngine-<version>-win-x64-setup.exe`** — Native Windows installer (Inno Setup 6, English / Czech / German / Polish / Ukrainian UI, per-user or per-machine install, Standard or Administrator Task Scheduler autostart, and optional official `PawnIO_setup.exe` installation).
+- **`RustyEngine-<version>-win-x64-portable.zip`** — Standalone portable archive (no installation required).
 - **`SHA256SUMS.txt`** — SHA-256 checksums for release verification.
 
 ## Diagnostic CLI (`rusty-engine-probe`)
@@ -100,7 +98,7 @@ rusty-engine-probe.exe --keygen-release
 
 > **Turned off in this fork** (`UPDATES_ENABLED` in `rusty-engine-core/src/updater.rs`): upstream releases would replace the fork's changes. The description below applies when it is on.
 
-RustyEngine-T checks GitHub Releases automatically every 24 hours (configurable under **Settings → Application Updates** or via the system tray menu) using native Windows **WinHTTP** (0 bytes idle RAM). Every download is verified against `SHA256SUMS.txt` (and strict **Ed25519** signature verification via `SHA256SUMS.txt.sig` when `RELEASE_SIGNING_PUBLIC_KEY` is configured in CI) and upgrades seamlessly for both **Inno Setup** installations and **Portable ZIP** folders.
+RustyEngine checks GitHub Releases automatically every 24 hours (configurable under **Settings → Application Updates** or via the system tray menu) using native Windows **WinHTTP** (0 bytes idle RAM). Every download is verified against `SHA256SUMS.txt` (and strict **Ed25519** signature verification via `SHA256SUMS.txt.sig` when `RELEASE_SIGNING_PUBLIC_KEY` is configured in CI) and upgrades seamlessly for both **Inno Setup** installations and **Portable ZIP** folders.
 
 ## Documentation
 
@@ -119,7 +117,7 @@ cargo clippy --workspace --all-targets
 cargo test --workspace
 
 # Run the desktop application
-cargo run --bin RustyEngine-T
+cargo run --bin RustyEngine
 
 # Build release binaries, Windows Installer, Portable ZIP, and SHA256SUMS.txt
 powershell -ExecutionPolicy Bypass -File scripts/package.ps1

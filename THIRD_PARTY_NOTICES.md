@@ -1,6 +1,6 @@
 # Third-Party Notices & Protocol References
 
-RustyEngine-T is distributed under the **MIT License** (see `LICENSE.txt`).
+RustyEngine is distributed under the **MIT License** (see `LICENSE.txt`).
 
 ## Clean-Room Protocol Documentation & Open-Source References
 

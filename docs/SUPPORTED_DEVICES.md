@@ -1,8 +1,8 @@
 # Supported Wireless Devices & Protocols
 
-RustyEngine-T uses a modular, read-only peripheral engine (`rusty-engine-peripherals`) that combines **universal Windows native APIs** (Bluetooth, BLE GATT, XInput, USB HID Battery Strength) with **dedicated 2.4 GHz USB HID protocol drivers** for gaming mice, headsets, wireless keyboards, and game controllers.
+RustyEngine uses a modular, read-only peripheral engine (`rusty-engine-peripherals`) that combines **universal Windows native APIs** (Bluetooth, BLE GATT, XInput, USB HID Battery Strength) with **dedicated 2.4 GHz USB HID protocol drivers** for gaming mice, headsets, wireless keyboards, and game controllers.
 
-All USB HID drivers open interfaces with `FILE_SHARE_READ | FILE_SHARE_WRITE` so RustyEngine-T coexists safely alongside official vendor software (such as SteelSeries GG, Logitech G HUB, or Razer Synapse).
+All USB HID drivers open interfaces with `FILE_SHARE_READ | FILE_SHARE_WRITE` so RustyEngine coexists safely alongside official vendor software (such as SteelSeries GG, Logitech G HUB, or Razer Synapse).
 
 ---
 
@@ -40,7 +40,7 @@ These devices receive first-class support, dedicated protocol testing, live DPI 
 | **2.4 GHz Dongle (1K / 2K / 8K)** | `093A:522C` (`FF05:0001`, Report ID `0x09`) | Battery %, Charging, **Live PAW3950/PAW3395 DPI (X/Y)**, DPI Stage, Polling Rate | On 8K receivers, parses live pushed Input Report `0x09` rather than stale `0x89` dongle cache. |
 | **USB Wired Cable** | `093A:622C` (`FF05:0001`, Report ID `0x09`) | Battery %, Charging, **Live DPI**, Polling Rate | Queries `0x09 0x8F` (model/receiver/sensor) and `0x09 0x89`. |
 
-- **Anti-Sleep Persistent Cache**: When the mouse enters sleep mode, the dongle stops pushing reports or returns `0%`. RustyEngine-T detects `DeviceStatus::Asleep` and preserves the last valid battery percentage and DPI in both RAM and `%AppData%\RustyEngine-T\peripheral_cache.json` — it never flashes `0%` or `??%`.
+- **Anti-Sleep Persistent Cache**: When the mouse enters sleep mode, the dongle stops pushing reports or returns `0%`. RustyEngine detects `DeviceStatus::Asleep` and preserves the last valid battery percentage and DPI in both RAM and `%AppData%\RustyEngine\peripheral_cache.json` — it never flashes `0%` or `??%`.
 - **Optional Li-ion Calibration**: Supports optional piecewise Li-ion voltage/percentage curve smoothing for more accurate discharge reporting.
 
 ---
@@ -70,4 +70,4 @@ If your wireless mouse, headset, keyboard, or controller is not yet detected:
    ```powershell
    rusty-engine-probe.exe --dump
    ```
-3. Open a GitHub Issue in [TonoSmono/RustyEngine-T](https://github.com/TonoSmono/RustyEngine-T/issues) and paste the anonymized `--dump` output along with your exact device model name.
+3. Open a GitHub Issue in [mmadej20/RustyEngine](https://github.com/mmadej20/RustyEngine/issues) and paste the anonymized `--dump` output along with your exact device model name.

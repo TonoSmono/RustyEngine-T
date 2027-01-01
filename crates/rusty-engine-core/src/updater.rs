@@ -1,4 +1,4 @@
-//! Pure, cross-platform domain logic for the RustyEngine-T in-app updater:
+//! Pure, cross-platform domain logic for the RustyEngine in-app updater:
 //! - SemVer 2.0.0 parsing & comparison (with pre-release ordering and downgrade protection)
 //! - Strict HTTPS + GitHub host allowlist validation (prevents SSRF / redirect hijacking)
 //! - GitHub Releases JSON parsing & asset selection (Inno Setup `.exe` vs Portable `.zip`)
@@ -18,12 +18,12 @@ use crate::models::UpdaterConfig;
 /// Off in this fork: the updater installs upstream releases, which would replace the fork's changes.
 pub const UPDATES_ENABLED: bool = false;
 
-pub const GITHUB_REPO: &str = "TonoSmono/RustyEngine-T";
+pub const GITHUB_REPO: &str = "mmadej20/RustyEngine";
 pub const LATEST_RELEASE_URL: &str =
-    "https://api.github.com/repos/TonoSmono/RustyEngine-T/releases/latest";
+    "https://api.github.com/repos/mmadej20/RustyEngine/releases/latest";
 pub const ALL_RELEASES_URL: &str =
-    "https://api.github.com/repos/TonoSmono/RustyEngine-T/releases?per_page=10";
-pub const RELEASES_PAGE_URL: &str = "https://github.com/TonoSmono/RustyEngine-T/releases";
+    "https://api.github.com/repos/mmadej20/RustyEngine/releases?per_page=10";
+pub const RELEASES_PAGE_URL: &str = "https://github.com/mmadej20/RustyEngine/releases";
 
 pub const MAX_METADATA_BYTES: usize = 1024 * 1024; // 1 MiB
 pub const MAX_DOWNLOAD_BYTES: u64 = 100 * 1024 * 1024; // 100 MiB
@@ -359,7 +359,7 @@ pub fn select_release_update(
             continue;
         }
 
-        let expected_asset_name = format!("RustyEngine-T-{ver}{suffix}");
+        let expected_asset_name = format!("RustyEngine-{ver}{suffix}");
         let Some(asset) = rel.assets.iter().find(|a| {
             a.name == expected_asset_name
                 && is_safe_asset_filename(&a.name)
@@ -580,7 +580,7 @@ mod tests {
                 .starts_with("/github-production-release-asset/")
         );
 
-        assert!(validate_github_https_url("http://github.com/TonoSmono/RustyEngine-T").is_err());
+        assert!(validate_github_https_url("http://github.com/mmadej20/RustyEngine").is_err());
         assert!(validate_github_https_url("https://evil.example.com/setup.exe").is_err());
         assert!(validate_github_https_url("https://github.com.evil.com/setup.exe").is_err());
         assert!(validate_github_https_url("https://user@github.com/a").is_err());
@@ -593,26 +593,26 @@ mod tests {
         let json = r#"[
             {
                 "tag_name": "v2.2.0-beta.1",
-                "html_url": "https://github.com/TonoSmono/RustyEngine-T/releases/tag/v2.2.0-beta.1",
+                "html_url": "https://github.com/mmadej20/RustyEngine/releases/tag/v2.2.0-beta.1",
                 "body": "Beta notes",
                 "draft": false,
                 "prerelease": true,
                 "assets": [
-                    {"name": "RustyEngine-T-2.2.0-beta.1-win-x64-setup.exe", "browser_download_url": "https://github.com/TonoSmono/RustyEngine-T/releases/download/v2.2.0-beta.1/RustyEngine-T-2.2.0-beta.1-win-x64-setup.exe", "size": 5000000},
-                    {"name": "SHA256SUMS.txt", "browser_download_url": "https://github.com/TonoSmono/RustyEngine-T/releases/download/v2.2.0-beta.1/SHA256SUMS.txt", "size": 256}
+                    {"name": "RustyEngine-2.2.0-beta.1-win-x64-setup.exe", "browser_download_url": "https://github.com/mmadej20/RustyEngine/releases/download/v2.2.0-beta.1/RustyEngine-2.2.0-beta.1-win-x64-setup.exe", "size": 5000000},
+                    {"name": "SHA256SUMS.txt", "browser_download_url": "https://github.com/mmadej20/RustyEngine/releases/download/v2.2.0-beta.1/SHA256SUMS.txt", "size": 256}
                 ]
             },
             {
                 "tag_name": "v2.1.0",
-                "html_url": "https://github.com/TonoSmono/RustyEngine-T/releases/tag/v2.1.0",
+                "html_url": "https://github.com/mmadej20/RustyEngine/releases/tag/v2.1.0",
                 "body": "Stable notes",
                 "draft": false,
                 "prerelease": false,
                 "assets": [
-                    {"name": "RustyEngine-T-2.1.0-win-x64-setup.exe", "browser_download_url": "https://github.com/TonoSmono/RustyEngine-T/releases/download/v2.1.0/RustyEngine-T-2.1.0-win-x64-setup.exe", "size": 6123456},
-                    {"name": "RustyEngine-T-2.1.0-win-x64-portable.zip", "browser_download_url": "https://github.com/TonoSmono/RustyEngine-T/releases/download/v2.1.0/RustyEngine-T-2.1.0-win-x64-portable.zip", "size": 7123456},
-                    {"name": "SHA256SUMS.txt", "browser_download_url": "https://github.com/TonoSmono/RustyEngine-T/releases/download/v2.1.0/SHA256SUMS.txt", "size": 256},
-                    {"name": "SHA256SUMS.txt.sig", "browser_download_url": "https://github.com/TonoSmono/RustyEngine-T/releases/download/v2.1.0/SHA256SUMS.txt.sig", "size": 129}
+                    {"name": "RustyEngine-2.1.0-win-x64-setup.exe", "browser_download_url": "https://github.com/mmadej20/RustyEngine/releases/download/v2.1.0/RustyEngine-2.1.0-win-x64-setup.exe", "size": 6123456},
+                    {"name": "RustyEngine-2.1.0-win-x64-portable.zip", "browser_download_url": "https://github.com/mmadej20/RustyEngine/releases/download/v2.1.0/RustyEngine-2.1.0-win-x64-portable.zip", "size": 7123456},
+                    {"name": "SHA256SUMS.txt", "browser_download_url": "https://github.com/mmadej20/RustyEngine/releases/download/v2.1.0/SHA256SUMS.txt", "size": 256},
+                    {"name": "SHA256SUMS.txt.sig", "browser_download_url": "https://github.com/mmadej20/RustyEngine/releases/download/v2.1.0/SHA256SUMS.txt.sig", "size": 129}
                 ]
             }
         ]"#;
@@ -629,7 +629,7 @@ mod tests {
         .unwrap()
         .unwrap();
         assert_eq!(rel.version, "2.1.0");
-        assert_eq!(rel.asset_name, "RustyEngine-T-2.1.0-win-x64-setup.exe");
+        assert_eq!(rel.asset_name, "RustyEngine-2.1.0-win-x64-setup.exe");
         assert!(rel.signature_url.is_some());
 
         // Portable mode picks portable.zip
@@ -639,7 +639,7 @@ mod tests {
                 .unwrap();
         assert_eq!(
             rel_port.asset_name,
-            "RustyEngine-T-2.1.0-win-x64-portable.zip"
+            "RustyEngine-2.1.0-win-x64-portable.zip"
         );
 
         // Pre-release enabled picks 2.2.0-beta.1
@@ -710,14 +710,14 @@ mod tests {
 
     #[test]
     fn sha256sums_parser_matches_exact_filename() {
-        let sums = "\u{FEFF}0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef  RustyEngine-T-2.1.0-win-x64-setup.exe\r\n\
-                    ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789 *RustyEngine-T-2.1.0-win-x64-portable.zip\n";
+        let sums = "\u{FEFF}0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef  RustyEngine-2.1.0-win-x64-setup.exe\r\n\
+                    ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789 *RustyEngine-2.1.0-win-x64-portable.zip\n";
         assert_eq!(
-            parse_sha256sums(sums, "RustyEngine-T-2.1.0-win-x64-setup.exe").as_deref(),
+            parse_sha256sums(sums, "RustyEngine-2.1.0-win-x64-setup.exe").as_deref(),
             Some("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef")
         );
         assert_eq!(
-            parse_sha256sums(sums, "RustyEngine-T-2.1.0-win-x64-portable.zip").as_deref(),
+            parse_sha256sums(sums, "RustyEngine-2.1.0-win-x64-portable.zip").as_deref(),
             Some("abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789")
         );
         assert!(parse_sha256sums(sums, "other.exe").is_none());
@@ -729,14 +729,14 @@ mod tests {
         let secret_bytes = [0x42u8; 32];
         let signing_key = SigningKey::from_bytes(&secret_bytes);
         let pubkey_hex = encode_hex_lower(signing_key.verifying_key().as_bytes());
-        let msg = b"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef  RustyEngine-T-2.1.0-win-x64-setup.exe\n";
+        let msg = b"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef  RustyEngine-2.1.0-win-x64-setup.exe\n";
         let sig = signing_key.sign(msg);
         let sig_hex = encode_hex_lower(&sig.to_bytes());
 
         assert!(verify_ed25519_signature(msg, &sig_hex, &pubkey_hex).is_ok());
 
         // Tampered SHA256SUMS.txt MUST fail even if format looks valid
-        let tampered = b"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff  RustyEngine-T-2.1.0-win-x64-setup.exe\n";
+        let tampered = b"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff  RustyEngine-2.1.0-win-x64-setup.exe\n";
         assert!(verify_ed25519_signature(tampered, &sig_hex, &pubkey_hex).is_err());
 
         // Wrong public key MUST fail
@@ -769,12 +769,12 @@ mod tests {
         // Attacker tags v9.9.9 but attaches legitimately signed older v2.0.1 asset to attempt downgrade.
         let rollback_json = r#"{
             "tag_name": "v9.9.9",
-            "html_url": "https://github.com/TonoSmono/RustyEngine-T/releases/tag/v9.9.9",
+            "html_url": "https://github.com/mmadej20/RustyEngine/releases/tag/v9.9.9",
             "draft": false,
             "prerelease": false,
             "assets": [
-                {"name": "RustyEngine-T-2.0.1-win-x64-setup.exe", "browser_download_url": "https://github.com/TonoSmono/RustyEngine-T/releases/download/v9.9.9/RustyEngine-T-2.0.1-win-x64-setup.exe", "size": 5000000},
-                {"name": "SHA256SUMS.txt", "browser_download_url": "https://github.com/TonoSmono/RustyEngine-T/releases/download/v9.9.9/SHA256SUMS.txt", "size": 256}
+                {"name": "RustyEngine-2.0.1-win-x64-setup.exe", "browser_download_url": "https://github.com/mmadej20/RustyEngine/releases/download/v9.9.9/RustyEngine-2.0.1-win-x64-setup.exe", "size": 5000000},
+                {"name": "SHA256SUMS.txt", "browser_download_url": "https://github.com/mmadej20/RustyEngine/releases/download/v9.9.9/SHA256SUMS.txt", "size": 256}
             ]
         }"#;
         let selected = select_release_update(
@@ -794,9 +794,9 @@ mod tests {
 
     #[test]
     fn sha256sums_skips_malformed_lines_instead_of_aborting() {
-        let sums = "malformed-line-without-space\n0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef  RustyEngine-T-2.1.0-win-x64-setup.exe\n";
+        let sums = "malformed-line-without-space\n0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef  RustyEngine-2.1.0-win-x64-setup.exe\n";
         assert_eq!(
-            parse_sha256sums(sums, "RustyEngine-T-2.1.0-win-x64-setup.exe").as_deref(),
+            parse_sha256sums(sums, "RustyEngine-2.1.0-win-x64-setup.exe").as_deref(),
             Some("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef")
         );
     }

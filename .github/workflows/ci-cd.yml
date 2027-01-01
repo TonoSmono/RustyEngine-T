@@ -1,4 +1,4 @@
-name: CI/CD — Build, Test & Release (RustyEngine-T)
+name: CI/CD — Build, Test & Release (RustyEngine)
 
 on:
   push:

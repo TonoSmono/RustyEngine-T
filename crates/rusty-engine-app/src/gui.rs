@@ -1,5 +1,5 @@
-//! On-demand `egui` / `eframe` desktop editor for RustyEngine-T.
-//! Runs as a short-lived child process (`RustyEngine-T.exe --editor`) talking to the tray daemon
+//! On-demand `egui` / `eframe` desktop editor for RustyEngine.
+//! Runs as a short-lived child process (`RustyEngine.exe --editor`) talking to the tray daemon
 //! over authenticated loopback IPC so closing to tray frees 100% of GPU/GUI RAM and reopening works indefinitely.
 
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
@@ -71,7 +71,7 @@ pub fn run_editor_client(port: u16, token: String) {
     let (icon_rgba, icon_w, icon_h) = create_app_icon_rgba();
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
-            .with_title("RustyEngine-T")
+            .with_title("RustyEngine")
             .with_icon(Arc::new(egui::IconData {
                 rgba: icon_rgba,
                 width: icon_w,
@@ -84,7 +84,7 @@ pub fn run_editor_client(port: u16, token: String) {
 
     let app = RustyEditorApp::new(client, initial);
     let _ = eframe::run_native(
-        "RustyEngine-T",
+        "RustyEngine",
         options,
         Box::new(move |cc| {
             theme::install(&cc.egui_ctx);
@@ -530,7 +530,7 @@ impl eframe::App for RustyEditorApp {
             ui.add_space(6.0);
             ui.horizontal(|ui| {
                 ui.label(
-                    RichText::new("RustyEngine-T")
+                    RichText::new("RustyEngine")
                         .size(20.0)
                         .strong()
                         .color(pal.accent),
