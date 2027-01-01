@@ -5,6 +5,7 @@ mod ipc;
 mod pill_renderer;
 mod pill_window;
 mod theme;
+mod undo;
 mod updater;
 mod windows_sys;
 
@@ -247,18 +248,21 @@ fn main() {
     //    and is cleanly flushed & joined on exit.
     let config_rev = Arc::new(AtomicU64::new(1));
     let (save_tx_raw, save_rx) = std::sync::mpsc::channel::<()>();
+    let config_save_error: Arc<Mutex<Option<String>>> = Arc::new(Mutex::new(None));
     let save_tx: Arc<Mutex<Option<std::sync::mpsc::Sender<()>>>> =
         Arc::new(Mutex::new(Some(save_tx_raw)));
     let saver_handle = {
         let cfg = Arc::clone(&config);
         let cfg_svc = Arc::clone(&config_service);
+        let save_error = Arc::clone(&config_save_error);
         std::thread::Builder::new()
             .name("rusty-config-saver".to_string())
             .spawn(move || {
                 while save_rx.recv().is_ok() {
                     while save_rx.recv_timeout(Duration::from_millis(250)).is_ok() {}
                     let latest = cfg.lock().unwrap_or_else(|e| e.into_inner()).clone();
-                    let _ = cfg_svc.save(&latest);
+                    let error = cfg_svc.save(&latest).err().map(|e| e.to_string());
+                    *save_error.lock().unwrap_or_else(|e| e.into_inner()) = error;
                 }
             })
             .expect("spawn config saver worker")
@@ -700,6 +704,7 @@ fn main() {
         let dirty = Arc::clone(&pill_dirty);
         let run = Arc::clone(&running);
         let focus_flag = Arc::clone(&editor_focus_requested);
+        let save_error = Arc::clone(&config_save_error);
         let upd_status = Arc::clone(&update_status);
         let upd_cancel = Arc::clone(&update_cancel);
         let trigger_check = Arc::clone(&spawn_update_check);
@@ -730,6 +735,8 @@ fn main() {
                     cpu_temp_c,
                     gpu_temp_c,
                     gpu_devices,
+                    network_interfaces,
+                    storage_drives,
                     all_sensors,
                 ) = if let Some(fr) = frame_opt {
                     (
@@ -745,6 +752,8 @@ fn main() {
                         fr.snapshot.cpu_temp_c,
                         fr.snapshot.gpu_temp_c,
                         fr.snapshot.gpu_devices,
+                        fr.snapshot.network_interfaces,
+                        fr.snapshot.storage_drives,
                         fr.snapshot.all_sensors,
                     )
                 } else {
@@ -759,6 +768,8 @@ fn main() {
                         None,
                         Vec::new(),
                         Vec::new(),
+                        Vec::new(),
+                        Vec::new(),
                     )
                 };
                 let cur_update_status =
@@ -767,6 +778,7 @@ fn main() {
                 IpcResponse::State(Box::new(EditorSnapshot {
                     config: c,
                     config_rev: cur_rev,
+                    config_save_error: save_error.lock().unwrap_or_else(|e| e.into_inner()).clone(),
                     peripherals: p,
                     gamesense_state: gs_state,
                     gamesense_error: gs.last_error,
@@ -780,6 +792,8 @@ fn main() {
                     cpu_temp_c,
                     gpu_temp_c,
                     gpu_devices,
+                    network_interfaces,
+                    storage_drives,
                     all_sensors,
                     is_admin: is_elevated,
                     pawnio_installed: TelemetryService::is_pawnio_installed(),
@@ -836,8 +850,8 @@ fn main() {
                 sched.previous_screen();
                 IpcResponse::Ok
             }
-            IpcCommand::SelectScreen(id) => {
-                sched.select_screen_by_id(&id);
+            IpcCommand::PinScreen(id) => {
+                sched.pin_screen(id);
                 IpcResponse::Ok
             }
             IpcCommand::TogglePause => {
@@ -976,6 +990,7 @@ fn main() {
             && matches!(child.try_wait(), Ok(Some(_)))
         {
             editor_child = None;
+            scheduler.pin_screen(None);
             windows_sys::trim_working_set();
         }
 

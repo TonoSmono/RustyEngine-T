@@ -497,6 +497,15 @@ mod win_pill {
                                 std::time::Instant::now() + std::time::Duration::from_millis(1600),
                             );
                         }
+                        // Nothing to show: an empty capsule would only cover other windows.
+                        if rendered.segments.is_empty() {
+                            if last_visible {
+                                let _ = ShowWindow(hwnd, SW_HIDE);
+                                last_visible = false;
+                            }
+                            last_rendered_rev = cur_rev;
+                            continue;
+                        }
                         push_layered_surface(hwnd, &rendered);
                         if !last_visible {
                             let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE);

@@ -121,6 +121,13 @@ impl<P: SnapshotProvider, G: GameSenseClientApi> ScreenSchedulerService<P, G> {
 
     pub fn pin_screen(&self, screen_id: Option<String>) {
         if let Ok(mut s) = self.state.lock() {
+            // After unpinning, the rotation goes on from the pinned screen.
+            if let Some(idx) = screen_id.as_deref().and_then(|id| {
+                let mut enabled = s.config.screens.iter().filter(|sc| sc.enabled);
+                enabled.position(|sc| sc.id == id)
+            }) {
+                s.current_screen_index = idx;
+            }
             s.pinned_screen_id = screen_id;
             s.screen_started_utc = Utc::now();
         }
@@ -145,20 +152,6 @@ impl<P: SnapshotProvider, G: GameSenseClientApi> ScreenSchedulerService<P, G> {
                 s.current_screen_index = (s.current_screen_index + count - 1) % count;
                 s.screen_started_utc = Utc::now();
             }
-        }
-    }
-
-    pub fn select_screen_by_id(&self, screen_id: &str) {
-        if let Ok(mut s) = self.state.lock()
-            && let Some(idx) = s
-                .config
-                .screens
-                .iter()
-                .filter(|sc| sc.enabled)
-                .position(|sc| sc.id == screen_id)
-        {
-            s.current_screen_index = idx;
-            s.screen_started_utc = Utc::now();
         }
     }
 

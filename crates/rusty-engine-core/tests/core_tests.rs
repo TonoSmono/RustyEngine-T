@@ -343,6 +343,28 @@ fn scheduler_rotates_screens_and_respects_pause() {
 }
 
 #[test]
+fn pinned_screen_stays_until_released_and_rotation_goes_on_from_it() {
+    let cfg = ConfigPresets::create_default();
+    let pinned = cfg.screens[1].id.clone();
+    let scheduler = ScreenSchedulerService::new(
+        MockProvider(Mutex::new(HardwareSnapshot::default())),
+        MockGameSense {
+            bitmap_frames: Arc::default(),
+        },
+        cfg,
+    );
+    let t0 = Utc::now();
+    scheduler.pin_screen(Some(pinned.clone()));
+    for secs in [0, 30, 60] {
+        let frame = scheduler.step_once(t0 + Duration::seconds(secs));
+        assert_eq!(frame.active_screen.unwrap().id, pinned);
+    }
+    scheduler.pin_screen(None);
+    let frame = scheduler.step_once(Utc::now());
+    assert_eq!(frame.active_screen.unwrap().id, pinned);
+}
+
+#[test]
 fn history_gets_one_sample_per_tick_and_restarts_on_unit_change() {
     let snap = HardwareSnapshot {
         cpu_load_percent: Some(30.0),
