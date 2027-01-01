@@ -698,10 +698,11 @@ impl OledRenderer {
         }
 
         let format_slot = |idx: usize| -> String {
-            let Some(slot) = screen.slots.get(idx) else {
+            let mut rows = screen.slots.iter().take(2).filter(|s| s.enabled);
+            let Some(slot) = rows.nth(idx) else {
                 return String::new();
             };
-            if slot.primary_metric == MetricType::None {
+            if !slot.is_active() {
                 return String::new();
             }
             let primary = MetricFormatter::resolve(
@@ -814,16 +815,16 @@ impl OledRenderer {
     ) {
         let w = canvas.width as i32;
         let row_height = canvas.height as i32 / 2;
+        // Fields that are off give their place to the others.
+        let rows: Vec<_> = screen.slots.iter().take(2).filter(|s| s.enabled).collect();
+        let top_padding = (canvas.height as i32 - row_height * rows.len() as i32) / 2;
 
-        for i in 0..2 {
-            let Some(slot) = screen.slots.get(i) else {
-                break;
-            };
-            if slot.primary_metric == MetricType::None {
+        for (i, slot) in rows.iter().enumerate() {
+            if !slot.is_active() {
                 continue;
             }
 
-            let top = i as i32 * row_height;
+            let top = top_padding + i as i32 * row_height;
             let draw_bar = slot.show_progress_bar;
             let text_y = if draw_bar {
                 top + 2
@@ -876,7 +877,7 @@ impl OledRenderer {
             }
         }
 
-        if screen.show_dividers {
+        if screen.show_dividers && rows.len() == 2 {
             canvas.draw_dotted_h_line(2, row_height, w - 4, true);
         }
     }
@@ -889,14 +890,14 @@ impl OledRenderer {
     ) {
         let w = canvas.width as i32;
         let h = canvas.height as i32;
-        let row_height = h / 3;
-        let top_padding = ((h - row_height * 3) / 2).max(0);
+        // Fields that are off give their place to the others.
+        let rows: Vec<_> = screen.slots.iter().take(3).filter(|s| s.enabled).collect();
+        let count = rows.len().max(1) as i32;
+        let row_height = h / count;
+        let top_padding = ((h - row_height * count) / 2).max(0);
 
-        for i in 0..3 {
-            let Some(slot) = screen.slots.get(i) else {
-                break;
-            };
-            if slot.primary_metric == MetricType::None {
+        for (i, slot) in rows.iter().enumerate() {
+            if !slot.is_active() {
                 continue;
             }
 
@@ -941,7 +942,7 @@ impl OledRenderer {
                 PixelFont5x7::draw_text_right_aligned(canvas, w - 2, text_y, &primary.text);
             }
 
-            if screen.show_dividers && i < 2 {
+            if screen.show_dividers && i + 1 < rows.len() {
                 canvas.draw_dotted_h_line(2, top + row_height, w - 4, true);
             }
         }
@@ -967,7 +968,7 @@ impl OledRenderer {
             let Some(slot) = screen.slots.get(i) else {
                 break;
             };
-            if slot.primary_metric == MetricType::None {
+            if !slot.is_active() {
                 continue;
             }
 
@@ -1013,7 +1014,7 @@ impl OledRenderer {
             .slots
             .iter()
             .take(3)
-            .filter(|s| s.primary_metric != MetricType::None)
+            .filter(|s| s.is_active())
             .collect();
         if active.is_empty() {
             return;
@@ -1064,6 +1065,10 @@ impl OledRenderer {
                 primary.progress_percent.unwrap_or(0.0),
             );
             PixelFont5x7::draw_text_right_aligned(canvas, w - 2, text_y, &primary.text);
+
+            if screen.show_dividers && i + 1 < active.len() {
+                canvas.draw_dotted_h_line(2, top + row_height, w - 4, true);
+            }
         }
     }
 
@@ -1077,7 +1082,7 @@ impl OledRenderer {
         let Some(slot) = screen.slots.first() else {
             return;
         };
-        if slot.primary_metric == MetricType::None {
+        if !slot.is_active() {
             return;
         }
 
@@ -1161,7 +1166,7 @@ impl OledRenderer {
         let Some(slot) = screen.slots.first() else {
             return;
         };
-        if slot.primary_metric == MetricType::None {
+        if !slot.is_active() {
             return;
         }
 
@@ -1230,6 +1235,81 @@ impl OledRenderer {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::models::WidgetSlotConfig;
+
+    fn screen(layout: LayoutTemplate) -> ScreenConfig {
+        let slot = WidgetSlotConfig {
+            secondary_metric: MetricType::CpuTemp,
+            ..Default::default()
+        };
+        ScreenConfig {
+            id: "s".to_string(),
+            name: "s".to_string(),
+            name_key: None,
+            enabled: true,
+            duration_seconds: 5,
+            layout,
+            show_icons: true,
+            show_dividers: true,
+            invert_colors: false,
+            slots: vec![slot; MetricCatalog::required_slot_count(layout)],
+        }
+    }
+
+    fn pixels(screen: &ScreenConfig) -> Vec<u8> {
+        OledRenderer
+            .render_screen(
+                screen,
+                &HardwareSnapshot::default(),
+                &MetricHistoryStore::new(8),
+                &AppConfig::default(),
+                OledDeviceSpec::from_profile(Default::default()),
+                &AlertStatus::default(),
+                false,
+                0,
+                0,
+            )
+            .to_gamesense_bytes()
+    }
+
+    #[test]
+    fn dividers_are_drawn_in_every_layout_that_has_them() {
+        for layout in [
+            LayoutTemplate::TwoLines,
+            LayoutTemplate::ThreeLines,
+            LayoutTemplate::Grid2x2,
+            LayoutTemplate::ProgressBars,
+            LayoutTemplate::Sparkline,
+            LayoutTemplate::HeroSingle,
+        ] {
+            let with = screen(layout);
+            let mut without = with.clone();
+            without.show_dividers = false;
+            let differ = pixels(&with) != pixels(&without);
+            assert_eq!(differ, layout.has_dividers(), "{layout:?}");
+        }
+    }
+
+    #[test]
+    fn a_field_that_is_off_gives_its_place_to_the_others() {
+        for layout in [
+            LayoutTemplate::TwoLines,
+            LayoutTemplate::ThreeLines,
+            LayoutTemplate::ProgressBars,
+        ] {
+            let full = screen(layout);
+            let mut first = full.clone();
+            first.slots[0].enabled = false;
+            let mut last = full.clone();
+            last.slots.last_mut().unwrap().enabled = false;
+            assert_eq!(pixels(&first), pixels(&last), "{layout:?}");
+            assert_ne!(pixels(&first), pixels(&full), "{layout:?}");
+
+            let mut none = full.clone();
+            none.slots.iter_mut().for_each(|s| s.enabled = false);
+            assert!(pixels(&none).iter().all(|b| *b == 0), "{layout:?}");
+        }
+    }
 
     #[test]
     fn font_covers_all_interface_languages() {

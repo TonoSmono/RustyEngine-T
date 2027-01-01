@@ -1381,7 +1381,13 @@ impl RustyEditorApp {
                         *dirty = true;
                     }
                     if ui
-                        .checkbox(&mut screen.show_dividers, Localizer::get("Ui_Dividers"))
+                        .add_enabled(
+                            screen.layout.has_dividers(),
+                            egui::Checkbox::new(
+                                &mut screen.show_dividers,
+                                Localizer::get("Ui_Dividers"),
+                            ),
+                        )
                         .changed()
                     {
                         *dirty = true;
@@ -1396,19 +1402,21 @@ impl RustyEditorApp {
 
                 let req = MetricCatalog::required_slot_count(screen.layout);
                 while screen.slots.len() < req {
-                    screen.slots.push(WidgetSlotConfig {
-                        primary_metric: MetricType::None,
-                        ..Default::default()
-                    });
+                    screen.slots.push(WidgetSlotConfig::unused());
                 }
 
                 for (s_idx, slot) in screen.slots.iter_mut().take(req).enumerate() {
                     cols[1].separator();
                     let slot_idx_str = (s_idx + 1).to_string();
-                    cols[1].label(
-                        RichText::new(Localizer::format("Screen_SlotHeader", &[&slot_idx_str]))
-                            .strong(),
-                    );
+                    *dirty |= switch(
+                        &mut cols[1],
+                        &mut slot.enabled,
+                        Localizer::format("Screen_SlotHeader", &[&slot_idx_str]),
+                    )
+                    .changed();
+                    if !slot.enabled {
+                        continue;
+                    }
                     egui::ComboBox::from_id_salt(("prim", s_idx))
                         .selected_text(MetricCatalog::get(slot.primary_metric).display_name())
                         .show_ui(&mut cols[1], |ui| {
@@ -2325,6 +2333,10 @@ mod tests {
                 .1
         }
 
+        fn count(&self, text: &str) -> usize {
+            self.texts.iter().filter(|(t, _)| t == text).count()
+        }
+
         fn click(&mut self, text: &str) {
             self.click_at(self.find(text));
         }
@@ -2435,6 +2447,21 @@ mod tests {
         assert_eq!(h.app.cfg.active_preset.as_deref(), Some("Gaming"));
         h.undo();
         assert_eq!(h.names(), before[1..]);
+    }
+
+    #[test]
+    fn a_field_can_be_turned_off_and_keeps_its_settings() {
+        let mut h = Harness::new();
+        let label = Localizer::get("Slot_Label");
+        let shown = h.count(&label);
+        let metric = h.app.cfg.screens[0].slots[1].primary_metric;
+        h.click(&Localizer::format("Screen_SlotHeader", &["2"]));
+        let slot = &h.app.cfg.screens[0].slots[1];
+        assert!(!slot.enabled);
+        assert_eq!(slot.primary_metric, metric);
+        assert_eq!(h.count(&label), shown - 1);
+        h.undo();
+        assert!(h.app.cfg.screens[0].slots[1].enabled);
     }
 
     #[test]

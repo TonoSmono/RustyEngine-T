@@ -458,10 +458,7 @@ impl ConfigService {
             screen.duration_seconds = screen.duration_seconds.clamp(1, 300);
             let required = MetricCatalog::required_slot_count(screen.layout);
             while screen.slots.len() < required {
-                screen.slots.push(WidgetSlotConfig {
-                    primary_metric: MetricType::None,
-                    ..Default::default()
-                });
+                screen.slots.push(WidgetSlotConfig::unused());
             }
         }
     }

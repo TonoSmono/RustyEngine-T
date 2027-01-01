@@ -779,6 +779,9 @@ impl ScreenConfig {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct WidgetSlotConfig {
+    /// A field that is off keeps its settings but is not drawn.
+    #[serde(default = "default_true")]
+    pub enabled: bool,
     #[serde(default)]
     pub primary_metric: MetricType,
     #[serde(default)]
@@ -800,6 +803,7 @@ pub struct WidgetSlotConfig {
 impl Default for WidgetSlotConfig {
     fn default() -> Self {
         Self {
+            enabled: true,
             primary_metric: MetricType::CpuLoad,
             secondary_metric: MetricType::None,
             custom_label: None,
@@ -813,6 +817,19 @@ impl Default for WidgetSlotConfig {
 }
 
 impl WidgetSlotConfig {
+    /// A field added only because the layout has room for it: off until the user needs it.
+    pub fn unused() -> Self {
+        Self {
+            enabled: false,
+            primary_metric: MetricType::None,
+            ..Default::default()
+        }
+    }
+
+    pub fn is_active(&self) -> bool {
+        self.enabled && self.primary_metric != MetricType::None
+    }
+
     pub fn effective_label(&self) -> String {
         match &self.custom_label {
             Some(lbl) if !lbl.trim().is_empty() => lbl.trim().to_string(),
@@ -1264,6 +1281,13 @@ impl MetricType {
     }
 }
 
+impl LayoutTemplate {
+    /// The graph has a frame of its own instead.
+    pub fn has_dividers(self) -> bool {
+        self != Self::Sparkline
+    }
+}
+
 impl ScreenConfig {
     /// Whether the screen shows nothing but wireless devices.
     pub fn is_peripherals_only(&self) -> bool {
@@ -1272,6 +1296,7 @@ impl ScreenConfig {
             .slots
             .iter()
             .take(used)
+            .filter(|s| s.is_active())
             .flat_map(|s| [s.primary_metric, s.secondary_metric])
             .filter(|m| *m != MetricType::None)
             .peekable();
