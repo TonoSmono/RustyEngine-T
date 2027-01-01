@@ -1293,8 +1293,15 @@ impl RustyEditorApp {
                     if ui.checkbox(&mut sc.enabled, "").changed() {
                         *dirty = true;
                     }
+                    // A long name must leave room for the buttons and the note after it.
+                    let name = egui::WidgetText::from(&sc.name).into_galley(
+                        ui,
+                        Some(egui::TextWrapMode::Truncate),
+                        (ui.available_width() - 190.0).max(60.0),
+                        egui::TextStyle::Button,
+                    );
                     if ui
-                        .selectable_label(self.selected_screen_idx == idx, &sc.name)
+                        .selectable_label(self.selected_screen_idx == idx, name)
                         .clicked()
                     {
                         self.selected_screen_idx = idx;
@@ -1306,8 +1313,9 @@ impl RustyEditorApp {
                     if ui.small_button("X").clicked() {
                         remove_idx = Some(idx);
                     }
-                    if wireless_off && sc.is_peripherals_only() {
-                        ui.weak(Localizer::get("Screens_PeripheralsOff"));
+                    if wireless_off && sc.enabled && sc.is_peripherals_only() {
+                        ui.weak(Localizer::get("Screens_Hidden"))
+                            .on_hover_text(Localizer::get("Screens_PeripheralsOff"));
                     }
                 });
             }
@@ -2214,16 +2222,24 @@ mod tests {
     use super::*;
     use egui::{Event, Key, Modifiers, PointerButton, Pos2, Shape};
 
+    /// The language is shared by the whole process, so these tests take turns.
+    static TURN: Mutex<()> = Mutex::new(());
+
     /// Runs the editor without a window, a daemon or a settings file.
     struct Harness {
         ctx: egui::Context,
         app: RustyEditorApp,
         time: f64,
         texts: Vec<(String, Pos2)>,
+        /// Where each text is, together with the area it may be drawn in.
+        rects: Vec<(String, egui::Rect, egui::Rect)>,
+        size: egui::Vec2,
+        _turn: std::sync::MutexGuard<'static, ()>,
     }
 
     impl Harness {
         fn new() -> Self {
+            let turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
             let mut config = ConfigPresets::create_default();
             ConfigService::normalize(&mut config);
             let snapshot = EditorSnapshot {
@@ -2272,6 +2288,9 @@ mod tests {
                 app: RustyEditorApp::new(client, snapshot),
                 time: 0.0,
                 texts: Vec::new(),
+                rects: Vec::new(),
+                size: egui::vec2(1040.0, 1400.0),
+                _turn: turn,
             };
             harness.frame(Vec::new());
             harness.frame(Vec::new());
@@ -2279,22 +2298,19 @@ mod tests {
         }
 
         fn frame(&mut self, events: Vec<Event>) {
-            fn collect(shape: &Shape, out: &mut Vec<(String, Pos2)>) {
+            fn collect(shape: &Shape, out: &mut Vec<(String, egui::Rect)>) {
                 match shape {
                     Shape::Vec(shapes) => shapes.iter().for_each(|s| collect(s, out)),
                     Shape::Text(t) => out.push((
                         t.galley.text().to_string(),
-                        t.pos + t.galley.rect.center().to_vec2(),
+                        t.galley.rect.translate(t.pos.to_vec2()),
                     )),
                     _ => {}
                 }
             }
             self.time += 0.1;
             let input = egui::RawInput {
-                screen_rect: Some(egui::Rect::from_min_size(
-                    Pos2::ZERO,
-                    egui::vec2(1040.0, 1400.0),
-                )),
+                screen_rect: Some(egui::Rect::from_min_size(Pos2::ZERO, self.size)),
                 time: Some(self.time),
                 events,
                 ..Default::default()
@@ -2304,8 +2320,14 @@ mod tests {
                 eframe::App::update(app, ctx, &mut eframe::Frame::_new_kittest());
             });
             self.texts.clear();
+            self.rects.clear();
             for clipped in &output.shapes {
-                collect(&clipped.shape, &mut self.texts);
+                let mut found = Vec::new();
+                collect(&clipped.shape, &mut found);
+                for (text, rect) in found {
+                    self.texts.push((text.clone(), rect.center()));
+                    self.rects.push((text, rect, clipped.clip_rect));
+                }
             }
         }
 
@@ -2449,6 +2471,52 @@ mod tests {
         assert_eq!(h.names(), before[1..]);
     }
 
+    /// In the smallest window, in every language: nothing leaves it or covers something else.
+    #[test]
+    fn texts_do_not_overlap_or_leave_the_window() {
+        let mut problems = Vec::new();
+        let mut h = Harness::new();
+        h.size = egui::vec2(840.0, 2400.0);
+        h.app.cfg.peripherals.enabled = false;
+        h.app.cfg.save_preset("Gaming");
+        h.app.cfg.screens[0].layout = LayoutTemplate::ProgressBars;
+        h.app.cfg.screens[2].name = "Ш".repeat(60);
+        h.app.cfg.screens[2].name_key = None;
+        let before = Localizer::current_language();
+        for lang in AppLanguage::ALL {
+            Localizer::set_language(lang);
+            h.app.cfg.language = Some(lang.code().to_string());
+            localize_screen_names(&mut h.app.cfg);
+            for tab in [
+                ActiveTab::Screens,
+                ActiveTab::PillWidget,
+                ActiveTab::Peripherals,
+                ActiveTab::Alerts,
+                ActiveTab::Sensors,
+                ActiveTab::Settings,
+            ] {
+                h.app.tab = tab;
+                h.frame(Vec::new());
+                h.frame(Vec::new());
+                let texts: Vec<_> = (h.rects.iter())
+                    .filter(|(text, rect, clip)| !text.trim().is_empty() && clip.intersects(*rect))
+                    .collect();
+                for (i, (text, rect, _)) in texts.iter().enumerate() {
+                    if rect.right() > h.size.x {
+                        problems.push(format!("{lang:?} {tab:?}: '{text}' leaves the window"));
+                    }
+                    for (other, other_rect, _) in &texts[i + 1..] {
+                        if rect.shrink(2.0).intersects(other_rect.shrink(2.0)) {
+                            problems.push(format!("{lang:?} {tab:?}: '{text}' covers '{other}'"));
+                        }
+                    }
+                }
+            }
+        }
+        Localizer::set_language(before);
+        assert!(problems.is_empty(), "{}", problems.join("\n"));
+    }
+
     #[test]
     fn a_field_can_be_turned_off_and_keeps_its_settings() {
         let mut h = Harness::new();
@@ -2482,7 +2550,7 @@ mod tests {
         h.click(&Localizer::get("Pill_Enable"));
         assert_eq!(h.app.cfg.pill_widget.enabled, !pill);
         h.click(&Localizer::get("Tab_Screens"));
-        h.find(&Localizer::get("Screens_PeripheralsOff"));
+        h.find(&Localizer::get("Screens_Hidden"));
     }
 
     #[test]
