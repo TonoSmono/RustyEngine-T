@@ -10,7 +10,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
-use rusty_engine_core::models::{AppConfig, SensorInfo};
+use rusty_engine_core::models::{AppConfig, MetricType, SensorInfo};
 use rusty_engine_core::peripherals::PeripheralState;
 use rusty_engine_core::updater::{InstallMode, UpdateStatus};
 use serde::{Deserialize, Serialize};
@@ -66,6 +66,9 @@ pub struct EditorSnapshot {
     pub network_interfaces: Vec<String>,
     pub storage_drives: Vec<String>,
     pub all_sensors: Vec<SensorInfo>,
+    /// Metrics without a reading on this PC.
+    pub missing_metrics: Vec<MetricType>,
+    pub is_laptop: bool,
     pub is_admin: bool,
     pub pawnio_installed: bool,
     pub pawnio_bundled: bool,

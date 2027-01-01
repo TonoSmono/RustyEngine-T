@@ -1,7 +1,9 @@
 use std::collections::HashMap;
 use std::sync::Mutex;
 
-use crate::models::{AppConfig, HardwareSnapshot, MetricType, NetworkSpeedUnit, TemperatureUnit};
+use crate::models::{
+    AppConfig, HardwareSnapshot, MetricCatalog, MetricType, NetworkSpeedUnit, TemperatureUnit,
+};
 use crate::peripherals::{DeviceStatus, PeripheralKind, PeripheralState};
 
 #[derive(Debug, Clone)]
@@ -238,6 +240,17 @@ impl MetricFormatter {
                 None => FormattedMetric::missing(),
             },
         }
+    }
+
+    /// Metrics that have no reading on this PC now.
+    pub fn missing_metrics(snapshot: &HardwareSnapshot, config: &AppConfig) -> Vec<MetricType> {
+        let missing = FormattedMetric::missing().text;
+        MetricCatalog::ALL
+            .iter()
+            .map(|m| m.metric_type)
+            .filter(|m| !m.needs_source())
+            .filter(|m| Self::resolve(snapshot, *m, config, None, 0, false).text == missing)
+            .collect()
     }
 
     pub fn history_key(metric: MetricType, custom_id: Option<&str>) -> String {

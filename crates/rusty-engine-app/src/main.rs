@@ -19,6 +19,7 @@ use chrono::{Duration as ChronoDuration, Utc};
 use muda::{Menu, MenuEvent, MenuItem, PredefinedMenuItem};
 use rusty_engine_core::config::ConfigService;
 use rusty_engine_core::gamesense::{GameSenseClient, GameSenseClientApi, GameSenseConnectionState};
+use rusty_engine_core::hardware::MetricFormatter;
 use rusty_engine_core::localization::Localizer;
 use rusty_engine_core::peripherals::PeripheralState;
 use rusty_engine_core::scheduler::{RenderedFrame, ScreenSchedulerService};
@@ -739,7 +740,10 @@ fn main() {
                     network_interfaces,
                     storage_drives,
                     all_sensors,
+                    missing_metrics,
+                    is_laptop,
                 ) = if let Some(fr) = frame_opt {
+                    let missing = MetricFormatter::missing_metrics(&fr.snapshot, &c);
                     (
                         fr.canvas.width,
                         fr.canvas.height,
@@ -756,6 +760,8 @@ fn main() {
                         fr.snapshot.network_interfaces,
                         fr.snapshot.storage_drives,
                         fr.snapshot.all_sensors,
+                        missing,
+                        fr.snapshot.is_laptop,
                     )
                 } else {
                     (
@@ -771,6 +777,8 @@ fn main() {
                         Vec::new(),
                         Vec::new(),
                         Vec::new(),
+                        Vec::new(),
+                        false,
                     )
                 };
                 let cur_update_status =
@@ -796,6 +804,8 @@ fn main() {
                     network_interfaces,
                     storage_drives,
                     all_sensors,
+                    missing_metrics,
+                    is_laptop,
                     is_admin: is_elevated,
                     pawnio_installed: TelemetryService::is_pawnio_installed(),
                     pawnio_bundled,

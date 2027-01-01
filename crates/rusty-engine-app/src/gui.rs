@@ -974,6 +974,12 @@ fn switch(ui: &mut egui::Ui, on: &mut bool, label: String) -> egui::Response {
 }
 
 /// Lets the user choose the sensor or device of metrics that need one.
+/// A short explanation: quieter than the other texts, but readable in both themes.
+fn note(ui: &mut egui::Ui, text: String) -> egui::Response {
+    let color = Palette::of(ui.visuals()).muted;
+    ui.colored_label(color, text)
+}
+
 fn pick_theme(ui: &mut egui::Ui, label: &str, theme: &mut PillTheme) -> bool {
     ui.horizontal(|ui| {
         ui.label(Localizer::get(label));
@@ -1112,7 +1118,7 @@ impl RustyEditorApp {
                 .selected_text(selected)
                 .show_ui(ui, |ui| {
                     if !cfg.presets.is_empty() {
-                        ui.weak(Localizer::get("Preset_Own"));
+                        note(ui, Localizer::get("Preset_Own"));
                     }
                     for preset in &cfg.presets {
                         let active = cfg.active_preset.as_ref() == Some(&preset.name);
@@ -1120,7 +1126,7 @@ impl RustyEditorApp {
                             chosen = Some(preset.name.clone());
                         }
                     }
-                    ui.weak(Localizer::get("Preset_BuiltIn"));
+                    note(ui, Localizer::get("Preset_BuiltIn"));
                     for (key, create) in [
                         (
                             "Ui_PresetDefault",
@@ -1223,7 +1229,7 @@ impl RustyEditorApp {
             .clicked();
         let cancel = ui.button(Localizer::get("Preset_Cancel")).clicked();
         if taken {
-            ui.weak(Localizer::get("Preset_NameTaken"));
+            note(ui, Localizer::get("Preset_NameTaken"));
         }
         if cancel || cancelled {
             return;
@@ -1357,7 +1363,7 @@ impl RustyEditorApp {
                         remove_idx = Some(idx);
                     }
                     if wireless_off && sc.enabled && sc.is_peripherals_only() {
-                        ui.weak(Localizer::get("Screens_Hidden"))
+                        note(ui, Localizer::get("Screens_Hidden"))
                             .on_hover_text(Localizer::get("Screens_PeripheralsOff"));
                     }
                 });
@@ -1466,6 +1472,11 @@ impl RustyEditorApp {
                     screen.slots.push(WidgetSlotConfig::unused());
                 }
 
+                let is_laptop = self.snapshot.is_laptop;
+                let is_offered = |m: MetricType| {
+                    !(wireless_off && m.is_peripheral())
+                        && (is_laptop || m != MetricType::BatteryPercent)
+                };
                 for (s_idx, slot) in screen.slots.iter_mut().take(req).enumerate() {
                     cols[1].separator();
                     let slot_idx_str = (s_idx + 1).to_string();
@@ -1484,7 +1495,7 @@ impl RustyEditorApp {
                         .show_ui(&mut cols[1], |ui| {
                             for m in MetricCatalog::ALL {
                                 let current = slot.primary_metric == m.metric_type;
-                                if wireless_off && m.metric_type.is_peripheral() && !current {
+                                if !is_offered(m.metric_type) && !current {
                                     continue;
                                 }
                                 if ui.selectable_label(current, m.display_name()).clicked()
@@ -1512,20 +1523,22 @@ impl RustyEditorApp {
                     let has_graph = is_graph && !slot.primary_metric.is_clock();
                     let shows_secondary = slot.shows_secondary(screen.layout)
                         || (screen.layout == LayoutTemplate::HeroSingle && !is_load);
+                    let goes = slot
+                        .primary_metric
+                        .goes_with(slot.secondary_metric, screen.layout);
+                    let secondary = if shows_secondary && goes {
+                        slot.secondary_metric
+                    } else {
+                        MetricType::None
+                    };
                     if shows_secondary {
                         egui::ComboBox::from_id_salt(("sec", s_idx))
-                            .selected_text(MetricCatalog::get(slot.secondary_metric).display_name())
+                            .selected_text(MetricCatalog::get(secondary).display_name())
                             .show_ui(&mut cols[1], |ui| {
                                 for m in MetricCatalog::ALL {
-                                    // Both would show the same sensor.
-                                    if slot.primary_metric.needs_source()
-                                        && m.metric_type.needs_source()
-                                    {
-                                        continue;
-                                    }
-                                    if wireless_off
-                                        && m.metric_type.is_peripheral()
-                                        && slot.secondary_metric != m.metric_type
+                                    let metric = m.metric_type;
+                                    if !slot.primary_metric.goes_with(metric, screen.layout)
+                                        || !(is_offered(metric) || slot.secondary_metric == metric)
                                     {
                                         continue;
                                     }
@@ -1539,15 +1552,10 @@ impl RustyEditorApp {
                                 }
                             });
                     }
-                    let secondary = if shows_secondary {
-                        slot.secondary_metric
-                    } else {
-                        MetricType::None
-                    };
                     if wireless_off {
                         let used = [slot.primary_metric, secondary];
                         if used.iter().any(|m| m.is_peripheral()) {
-                            cols[1].weak(Localizer::get("Slot_PeripheralsOff"));
+                            note(&mut cols[1], Localizer::get("Slot_PeripheralsOff"));
                         }
                         if !used
                             .iter()
@@ -1556,6 +1564,18 @@ impl RustyEditorApp {
                             continue;
                         }
                     }
+                    let without_reading: Vec<_> = [slot.primary_metric, secondary]
+                        .into_iter()
+                        .filter(|m| self.snapshot.missing_metrics.contains(m))
+                        .filter(|m| !(wireless_off && m.is_peripheral()))
+                        .map(|m| MetricCatalog::get(m).display_name())
+                        .collect();
+                    if !without_reading.is_empty() {
+                        note(
+                            &mut cols[1],
+                            Localizer::format("Slot_NoReading", &[&without_reading.join(", ")]),
+                        );
+                    }
                     let needs_source =
                         |m: MetricType| m.needs_source() && !(wireless_off && m.is_peripheral());
                     if needs_source(slot.primary_metric) || needs_source(secondary) {
@@ -1563,7 +1583,7 @@ impl RustyEditorApp {
                             pick_slot_source(&mut cols[1], s_idx, slot, all_sensors, peripherals);
                     }
                     if is_graph && !has_graph {
-                        cols[1].weak(Localizer::get("Slot_NoGraph"));
+                        note(&mut cols[1], Localizer::get("Slot_NoGraph"));
                     }
                     let decimals = [slot.primary_metric, secondary]
                         .into_iter()
@@ -2382,6 +2402,8 @@ mod tests {
                     value: Some(1000.0),
                     unit: "RPM".to_string(),
                 }],
+                missing_metrics: Vec::new(),
+                is_laptop: false,
                 is_admin: true,
                 pawnio_installed: true,
                 pawnio_bundled: true,
@@ -2719,6 +2741,24 @@ mod tests {
         h.click(&cpu);
         h.frame(Vec::new());
         assert_eq!(h.count(&dpi), 0);
+    }
+
+    #[test]
+    fn a_battery_is_not_offered_to_a_pc_without_one() {
+        let mut h = Harness::new();
+        h.app.snapshot.missing_metrics = vec![MetricType::BatteryPercent];
+        let battery = MetricCatalog::get(MetricType::BatteryPercent).display_name();
+        let note = Localizer::format("Slot_NoReading", &[&battery]);
+        h.app.cfg.screens[0].slots[0].primary_metric = MetricType::BatteryPercent;
+        h.frame(Vec::new());
+        assert_eq!((h.count(&battery), h.count(&note)), (1, 1));
+        // The open list has the chosen one only.
+        h.click(&battery);
+        h.frame(Vec::new());
+        let second = h.app.cfg.screens[0].slots[1].primary_metric;
+        h.app.cfg.screens[0].slots[0].primary_metric = second;
+        h.frame(Vec::new());
+        assert_eq!((h.count(&battery), h.count(&note)), (0, 0));
     }
 
     #[test]

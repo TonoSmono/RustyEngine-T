@@ -854,7 +854,9 @@ impl WidgetSlotConfig {
     }
 
     pub fn visible_secondary(&self, layout: LayoutTemplate) -> MetricType {
-        if self.shows_secondary(layout) {
+        if self.shows_secondary(layout)
+            && self.primary_metric.goes_with(self.secondary_metric, layout)
+        {
             self.secondary_metric
         } else {
             MetricType::None
@@ -1140,6 +1142,8 @@ pub struct HardwareSnapshot {
 
     // Laptop battery
     pub battery_percent: Option<f32>,
+    /// A portable PC with a battery. A desktop PC with a UPS is not one.
+    pub is_laptop: bool,
 
     // Wireless Peripherals (headsets, mice, keyboards, controllers, Bluetooth)
     pub peripherals: Vec<PeripheralState>,
@@ -1182,6 +1186,7 @@ impl Default for HardwareSnapshot {
             motherboard_temp_c: None,
             primary_fan_rpm: None,
             battery_percent: None,
+            is_laptop: false,
             peripherals: Vec::new(),
             all_sensors: Vec::new(),
             gpu_devices: Vec::new(),
@@ -1351,6 +1356,21 @@ impl MetricType {
             | Self::NetworkUpload => None,
             m if m.is_clock() || m.is_peripheral() => None,
             _ => Some(0..=2),
+        }
+    }
+
+    /// Whether `second` makes sense next to this metric. The time and the date go together, but
+    /// not with a reading. In the large layout the second metric has a line of its own.
+    pub fn goes_with(self, second: Self, layout: LayoutTemplate) -> bool {
+        let both_clocks = self.is_clock() && second.is_clock();
+        if second == Self::None {
+            true
+        } else if self == second || (self.needs_source() && second.needs_source()) {
+            false
+        } else if both_clocks {
+            (self == Self::ClockDate) != (second == Self::ClockDate)
+        } else {
+            layout == LayoutTemplate::HeroSingle || self.is_clock() == second.is_clock()
         }
     }
 

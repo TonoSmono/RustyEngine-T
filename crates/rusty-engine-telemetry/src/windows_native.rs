@@ -23,6 +23,79 @@ pub fn read_laptop_battery_percent() -> Option<f32> {
     None
 }
 
+/// Whether this is a portable PC with a battery. Windows and the BIOS are both asked, because
+/// either may be wrong, and a desktop PC with a UPS reports a battery too.
+#[cfg(windows)]
+pub fn is_laptop() -> bool {
+    use std::sync::OnceLock;
+    use windows::Win32::System::Power::{
+        GetSystemPowerStatus, POWER_PLATFORM_ROLE_V2, PlatformRoleMobile, PlatformRoleSlate,
+        PowerDeterminePlatformRoleEx, SYSTEM_POWER_STATUS,
+    };
+
+    static IS_PORTABLE: OnceLock<bool> = OnceLock::new();
+    let is_portable = *IS_PORTABLE.get_or_init(|| {
+        let role = unsafe { PowerDeterminePlatformRoleEx(POWER_PLATFORM_ROLE_V2) };
+        role == PlatformRoleMobile
+            || role == PlatformRoleSlate
+            || chassis_type(&read_smbios()).is_some_and(is_portable_chassis)
+    });
+    if !is_portable {
+        return false;
+    }
+    const NO_BATTERY: u8 = 128;
+    const UNKNOWN: u8 = 255;
+    let mut status = SYSTEM_POWER_STATUS::default();
+    let known = unsafe { GetSystemPowerStatus(&mut status) }.is_ok();
+    !known || status.BatteryFlag == UNKNOWN || status.BatteryFlag & NO_BATTERY == 0
+}
+
+#[cfg(not(windows))]
+pub fn is_laptop() -> bool {
+    false
+}
+
+/// The SMBIOS structures without the header that Windows puts before them.
+#[cfg(windows)]
+fn read_smbios() -> Vec<u8> {
+    use windows::Win32::System::SystemInformation::{
+        FIRMWARE_TABLE_PROVIDER, GetSystemFirmwareTable,
+    };
+    const HEADER: usize = 8;
+    let provider = FIRMWARE_TABLE_PROVIDER(u32::from_be_bytes(*b"RSMB"));
+    let size = unsafe { GetSystemFirmwareTable(provider, 0, None) } as usize;
+    let mut data = vec![0u8; size];
+    let written = unsafe { GetSystemFirmwareTable(provider, 0, Some(&mut data)) } as usize;
+    if written <= HEADER || written > size {
+        return Vec::new();
+    }
+    data[HEADER..written].to_vec()
+}
+
+/// Type of the case from the SMBIOS structure 3 (System Enclosure).
+fn chassis_type(mut table: &[u8]) -> Option<u8> {
+    while let [kind, length, ..] = *table {
+        let length = usize::from(length);
+        if length < 4 || length > table.len() {
+            return None;
+        }
+        if kind == 3 {
+            // The highest bit says whether the case has a lock.
+            return table[..length].get(5).map(|t| t & 0x7F);
+        }
+        // Strings follow the structure, up to two zero bytes.
+        let strings = &table[length..];
+        let end = strings.windows(2).position(|w| w == [0, 0])?;
+        table = &strings[end + 2..];
+    }
+    None
+}
+
+/// Portable, laptop, notebook, hand held, sub notebook, tablet, convertible and detachable.
+fn is_portable_chassis(kind: u8) -> bool {
+    matches!(kind, 8..=11 | 14 | 30..=32)
+}
+
 /// Sends a query without input to a disk or volume such as `\\.\C:`. Needs no elevation.
 #[cfg(windows)]
 fn query_device<T: Default>(path: &str, control_code: u32) -> Option<T> {
@@ -309,6 +382,32 @@ pub fn read_cpu_base_frequency_mhz() -> Option<f32> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn type_of_the_case_is_found_after_other_structures() {
+        let table = |chassis: u8| {
+            let mut t = vec![0, 6, 0, 0, 1, 2];
+            t.extend(b"BIOS\0v1\0\0");
+            t.extend([1, 5, 1, 0, 9, 0, 0]); // no strings
+            t.extend([3, 7, 2, 0, 1, chassis, 0]);
+            t.extend(b"Maker\0\0");
+            t
+        };
+        assert_eq!(chassis_type(&table(3)), Some(3));
+        assert_eq!(chassis_type(&table(10 | 0x80)), Some(10));
+        assert!(is_portable_chassis(10) && is_portable_chassis(31));
+        assert!(!is_portable_chassis(3) && !is_portable_chassis(13));
+        assert_eq!(chassis_type(&[]), None);
+        assert_eq!(chassis_type(&table(3)[..20]), None);
+        assert_eq!(chassis_type(&[3, 200, 0, 0]), None);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn this_pc_reports_its_case() {
+        let chassis = chassis_type(&read_smbios());
+        println!("chassis {chassis:?}, laptop {}", is_laptop());
+    }
 
     #[test]
     fn disk_activity_is_the_time_without_idle() {

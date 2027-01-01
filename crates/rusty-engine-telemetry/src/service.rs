@@ -363,6 +363,7 @@ impl TelemetryService {
             .map(|g| g.clone())
             .unwrap_or_default();
 
+        let is_laptop = windows_native::is_laptop();
         HardwareSnapshot {
             timestamp: Local::now(),
             cpu_load_percent: cpu_load,
@@ -391,7 +392,10 @@ impl TelemetryService {
             active_storage_drive: active_drive,
             motherboard_temp_c,
             primary_fan_rpm,
-            battery_percent: windows_native::read_laptop_battery_percent(),
+            battery_percent: is_laptop
+                .then(windows_native::read_laptop_battery_percent)
+                .flatten(),
+            is_laptop,
             peripherals,
             all_sensors,
             gpu_devices,

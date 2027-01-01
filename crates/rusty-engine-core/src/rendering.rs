@@ -12,6 +12,9 @@ pub struct PixelCanvas {
     pub height: usize,
     pub offset_x: i32,
     pub offset_y: i32,
+    /// Left, top, right and bottom of every text, to find the ones that overlap.
+    #[cfg(test)]
+    texts: Vec<(String, [i32; 4])>,
 }
 
 impl PixelCanvas {
@@ -23,6 +26,8 @@ impl PixelCanvas {
             height,
             offset_x: 0,
             offset_y: 0,
+            #[cfg(test)]
+            texts: Vec::new(),
         }
     }
 
@@ -426,6 +431,12 @@ impl PixelFont5x7 {
         spacing: i32,
         on: bool,
     ) {
+        #[cfg(test)]
+        if !text.is_empty() {
+            let right = x + Self::measure_width(text, scale, spacing);
+            let rect = [x, y, right, y + Self::GLYPH_HEIGHT * scale];
+            canvas.texts.push((text.to_string(), rect));
+        }
         let mut cursor_x = x;
         let step = (Self::GLYPH_WIDTH + spacing) * scale;
         for ch in text.chars() {
@@ -807,6 +818,66 @@ impl OledRenderer {
         PixelFont5x7::draw_text_centered(canvas, w / 2, detail_y, &detail, scale);
     }
 
+    /// Texts of a field that fit into `room` pixels side by side. If there is not enough room,
+    /// the values get shorter, then the label does, and at last the second value goes.
+    fn fit_texts(
+        slot: &WidgetSlotConfig,
+        layout: LayoutTemplate,
+        snapshot: &HardwareSnapshot,
+        config: &AppConfig,
+        room: i32,
+        compact: bool,
+    ) -> (String, String, Option<String>) {
+        let width = |text: &str| PixelFont5x7::measure_width(text, 1, 1);
+        let label_gap = if layout == LayoutTemplate::Grid2x2 {
+            2
+        } else {
+            4
+        };
+        let label: String = slot
+            .effective_label()
+            .chars()
+            .take(layout.label_chars())
+            .collect();
+        let second = slot.visible_secondary(layout);
+        let values = |compact: bool| {
+            let text = |metric: MetricType| {
+                MetricFormatter::resolve(
+                    snapshot,
+                    metric,
+                    config,
+                    slot.custom_sensor_id.as_deref(),
+                    slot.decimal_places,
+                    compact,
+                )
+                .text
+            };
+            let second = (second != MetricType::None).then(|| text(second));
+            (text(slot.primary_metric), second)
+        };
+        let needed = |(first, second): &(String, Option<String>)| {
+            width(first) + second.as_ref().map_or(0, |s| width(s) + 5)
+        };
+
+        let mut texts = values(compact);
+        if needed(&texts) + width(&label) + label_gap > room {
+            texts = values(true);
+        }
+        if needed(&texts) > room {
+            texts.1 = None;
+        }
+        let free = room - needed(&texts) - label_gap;
+        let fitting = ((free + 1) / (PixelFont5x7::GLYPH_WIDTH + 1)).max(0) as usize;
+        let label = if label.chars().count() <= fitting {
+            label
+        } else if fitting >= 3 {
+            label.chars().take(fitting).collect()
+        } else {
+            String::new()
+        };
+        (label, texts.0, texts.1)
+    }
+
     /// A clock or a speed has no share of anything to show. A missing reading keeps its bar.
     fn has_bar(slot: &WidgetSlotConfig, value: &FormattedMetric) -> bool {
         match slot.primary_metric {
@@ -857,25 +928,18 @@ impl OledRenderer {
                 }
             }
 
-            let label = slot.effective_label();
+            let (label, first, second) =
+                Self::fit_texts(slot, screen.layout, snapshot, config, w - 2 - x, false);
             if !label.is_empty() {
                 PixelFont5x7::draw_text(canvas, x, text_y, &label, 1, 1, true);
                 x += PixelFont5x7::measure_width(&label, 1, 1) + 4;
             }
 
-            if slot.secondary_metric != MetricType::None {
-                let sec = MetricFormatter::resolve(
-                    snapshot,
-                    slot.secondary_metric,
-                    config,
-                    slot.custom_sensor_id.as_deref(),
-                    slot.decimal_places,
-                    false,
-                );
-                PixelFont5x7::draw_text(canvas, x, text_y, &primary.text, 1, 1, true);
-                PixelFont5x7::draw_text_right_aligned(canvas, w - 2, text_y, &sec.text);
+            if let Some(second) = second {
+                PixelFont5x7::draw_text(canvas, x, text_y, &first, 1, 1, true);
+                PixelFont5x7::draw_text_right_aligned(canvas, w - 2, text_y, &second);
             } else {
-                PixelFont5x7::draw_text_right_aligned(canvas, w - 2, text_y, &primary.text);
+                PixelFont5x7::draw_text_right_aligned(canvas, w - 2, text_y, &first);
             }
 
             if draw_bar && let Some(pct) = primary.progress_percent {
@@ -910,14 +974,6 @@ impl OledRenderer {
 
             let top = top_padding + i as i32 * row_height;
             let text_y = top + ((row_height - PixelFont5x7::GLYPH_HEIGHT) / 2).max(1);
-            let primary = MetricFormatter::resolve(
-                snapshot,
-                slot.primary_metric,
-                config,
-                slot.custom_sensor_id.as_deref(),
-                slot.decimal_places,
-                true,
-            );
             let mut x = 2;
 
             if screen.show_icons && slot.show_icon {
@@ -928,25 +984,18 @@ impl OledRenderer {
                 }
             }
 
-            let label = slot.effective_label();
+            let (label, first, second) =
+                Self::fit_texts(slot, screen.layout, snapshot, config, w - 2 - x, true);
             if !label.is_empty() {
                 PixelFont5x7::draw_text(canvas, x, text_y, &label, 1, 1, true);
                 x += PixelFont5x7::measure_width(&label, 1, 1) + 4;
             }
 
-            if slot.secondary_metric != MetricType::None {
-                let sec = MetricFormatter::resolve(
-                    snapshot,
-                    slot.secondary_metric,
-                    config,
-                    slot.custom_sensor_id.as_deref(),
-                    slot.decimal_places,
-                    true,
-                );
-                PixelFont5x7::draw_text(canvas, x, text_y, &primary.text, 1, 1, true);
-                PixelFont5x7::draw_text_right_aligned(canvas, w - 2, text_y, &sec.text);
+            if let Some(second) = second {
+                PixelFont5x7::draw_text(canvas, x, text_y, &first, 1, 1, true);
+                PixelFont5x7::draw_text_right_aligned(canvas, w - 2, text_y, &second);
             } else {
-                PixelFont5x7::draw_text_right_aligned(canvas, w - 2, text_y, &primary.text);
+                PixelFont5x7::draw_text_right_aligned(canvas, w - 2, text_y, &first);
             }
 
             if screen.show_dividers && i + 1 < rows.len() {
@@ -986,28 +1035,13 @@ impl OledRenderer {
             let cell_y = if row == 0 { 1 } else { half_h + 2 };
             let cell_h = if row == 0 { half_h - 2 } else { h - half_h - 3 };
 
-            let primary = MetricFormatter::resolve(
-                snapshot,
-                slot.primary_metric,
-                config,
-                slot.custom_sensor_id.as_deref(),
-                slot.decimal_places,
-                true,
-            );
-            let label = slot.effective_label();
             let text_y = cell_y + (cell_h - PixelFont5x7::GLYPH_HEIGHT) / 2;
-
+            let (label, value, _) =
+                Self::fit_texts(slot, screen.layout, snapshot, config, cell_w - 2, true);
             if !label.is_empty() {
-                let short: String = label.chars().take(3).collect();
-                PixelFont5x7::draw_text(canvas, cell_x + 1, text_y, &short, 1, 1, true);
+                PixelFont5x7::draw_text(canvas, cell_x + 1, text_y, &label, 1, 1, true);
             }
-
-            PixelFont5x7::draw_text_right_aligned(
-                canvas,
-                cell_x + cell_w - 1,
-                text_y,
-                &primary.text,
-            );
+            PixelFont5x7::draw_text_right_aligned(canvas, cell_x + cell_w - 1, text_y, &value);
         }
     }
 
@@ -1097,14 +1131,6 @@ impl OledRenderer {
 
         let w = canvas.width as i32;
         let h = canvas.height as i32;
-        let primary = MetricFormatter::resolve(
-            snapshot,
-            slot.primary_metric,
-            config,
-            slot.custom_sensor_id.as_deref(),
-            slot.decimal_places,
-            false,
-        );
         let mut x = 2;
         let header_y = 1;
 
@@ -1116,24 +1142,15 @@ impl OledRenderer {
             }
         }
 
-        let label = slot.effective_label();
+        let (label, first, second) =
+            Self::fit_texts(slot, screen.layout, snapshot, config, w - 2 - x, false);
         if !label.is_empty() {
             PixelFont5x7::draw_text(canvas, x, header_y, &label, 1, 1, true);
             x += PixelFont5x7::measure_width(&label, 1, 1) + 4;
         }
-
-        PixelFont5x7::draw_text(canvas, x, header_y, &primary.text, 1, 1, true);
-
-        if slot.secondary_metric != MetricType::None {
-            let sec = MetricFormatter::resolve(
-                snapshot,
-                slot.secondary_metric,
-                config,
-                slot.custom_sensor_id.as_deref(),
-                slot.decimal_places,
-                false,
-            );
-            PixelFont5x7::draw_text_right_aligned(canvas, w - 2, header_y, &sec.text);
+        PixelFont5x7::draw_text(canvas, x, header_y, &first, 1, 1, true);
+        if let Some(second) = second {
+            PixelFont5x7::draw_text_right_aligned(canvas, w - 2, header_y, &second);
         }
 
         let key =
@@ -1189,7 +1206,8 @@ impl OledRenderer {
             slot.decimal_places,
             false,
         );
-        let has_secondary = slot.secondary_metric != MetricType::None;
+        let secondary = slot.visible_secondary(screen.layout);
+        let has_secondary = secondary != MetricType::None;
         let label = slot.effective_label();
         let has_label = !label.is_empty();
         let has_bar = slot.show_progress_bar && primary.progress_percent.is_some();
@@ -1223,12 +1241,14 @@ impl OledRenderer {
         } else if has_secondary {
             let sec = MetricFormatter::resolve(
                 snapshot,
-                slot.secondary_metric,
+                secondary,
                 config,
                 slot.custom_sensor_id.as_deref(),
                 slot.decimal_places,
                 false,
             );
+            let room = (w as usize / 6).saturating_sub(sec.text.chars().count() + 2);
+            let label: String = label.chars().take(room).collect();
             let footer_text = if has_label {
                 format!("{label}  {}", sec.text)
             } else {
@@ -1368,7 +1388,7 @@ mod tests {
                 );
                 assert_eq!(
                     changed(&|s| s.slots[0].secondary_metric = MetricType::CpuTemp),
-                    slot.shows_secondary(layout),
+                    slot.shows_secondary(layout) && metric.goes_with(MetricType::CpuTemp, layout),
                     "{name}: second metric"
                 );
                 assert_eq!(
@@ -1389,6 +1409,99 @@ mod tests {
                 );
             }
         }
+    }
+
+    /// With the longest values, labels and every pair of metrics.
+    #[test]
+    fn texts_on_the_keyboard_never_overlap_or_leave_it() {
+        let snapshot = HardwareSnapshot {
+            cpu_load_percent: Some(100.0),
+            cpu_temp_c: Some(100.0),
+            cpu_clock_mhz: Some(5999.0),
+            cpu_power_watts: Some(253.0),
+            gpu_load_percent: Some(100.0),
+            gpu_temp_c: Some(100.0),
+            gpu_hot_spot_temp_c: Some(100.0),
+            gpu_vram_used_mb: Some(24000.0),
+            gpu_vram_total_mb: Some(24576.0),
+            gpu_vram_percent: Some(100.0),
+            gpu_power_watts: Some(450.0),
+            gpu_fan_rpm: Some(3000.0),
+            gpu_fan_percent: Some(100.0),
+            ram_percent: Some(100.0),
+            ram_used_gb: Some(120.0),
+            ram_available_gb: Some(8.0),
+            network_download_bytes_per_sec: Some(125_000_000.0),
+            network_upload_bytes_per_sec: Some(125_000_000.0),
+            storage_temp_c: Some(100.0),
+            storage_activity_percent: Some(100.0),
+            storage_free_percent: Some(100.0),
+            motherboard_temp_c: Some(100.0),
+            primary_fan_rpm: Some(3000.0),
+            battery_percent: Some(100.0),
+            ..Default::default()
+        };
+        let config = AppConfig {
+            network_speed_unit: crate::models::NetworkSpeedUnit::BitsPerSecond,
+            ..Default::default()
+        };
+        let metrics = || MetricCatalog::ALL.iter().map(|m| m.metric_type);
+        let mut problems = Vec::new();
+        for layout in LAYOUTS {
+            for (first, second) in metrics().flat_map(|a| metrics().map(move |b| (a, b))) {
+                for label in [None, Some("WWWWWWWWWWWW".to_string())] {
+                    let mut screen = screen(layout);
+                    for slot in &mut screen.slots {
+                        slot.primary_metric = first;
+                        slot.secondary_metric = second;
+                        slot.custom_label = label.clone();
+                        slot.decimal_places = 2;
+                    }
+                    let canvas = OledRenderer.render_screen(
+                        &screen,
+                        &snapshot,
+                        &MetricHistoryStore::new(8),
+                        &config,
+                        OledDeviceSpec::from_profile(Default::default()),
+                        &AlertStatus::default(),
+                        false,
+                        0,
+                        0,
+                    );
+                    for (i, (text, [left, top, right, bottom])) in canvas.texts.iter().enumerate() {
+                        let name = format!("{layout:?} {first:?} {second:?}: '{text}'");
+                        if *left < 0 || *right > canvas.width as i32 {
+                            problems.push(format!("{name} leaves the screen"));
+                        }
+                        for (other, [l, t, r, b]) in &canvas.texts[i + 1..] {
+                            if left < r && l < right && top < b && t < bottom {
+                                problems.push(format!("{name} covers '{other}'"));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        let shown = problems.iter().take(20).cloned().collect::<Vec<_>>();
+        assert!(problems.is_empty(), "{}: {shown:#?}", problems.len());
+    }
+
+    #[test]
+    fn a_date_goes_only_with_the_time() {
+        use MetricType::{ClockDate, ClockTime, ClockTimeShort, CpuTemp, GpuTemp, None};
+        let row = LayoutTemplate::TwoLines;
+        assert!(ClockDate.goes_with(ClockTime, row) && ClockTimeShort.goes_with(ClockDate, row));
+        assert!(ClockDate.goes_with(None, row) && CpuTemp.goes_with(GpuTemp, row));
+        for (a, b) in [
+            (ClockDate, ClockDate),
+            (ClockDate, CpuTemp),
+            (CpuTemp, ClockDate),
+            (ClockTime, ClockTimeShort),
+            (CpuTemp, CpuTemp),
+        ] {
+            assert!(!a.goes_with(b, row), "{a:?} {b:?}");
+        }
+        assert!(ClockTime.goes_with(CpuTemp, LayoutTemplate::HeroSingle));
     }
 
     #[test]
