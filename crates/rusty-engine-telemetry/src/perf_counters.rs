@@ -21,14 +21,6 @@ pub fn parse_luid_instance(name: &str) -> Option<Luid> {
     })
 }
 
-/// Whether a `PhysicalDisk` instance such as `1 D: E:` holds the given drive (`D:`).
-pub fn disk_instance_has_drive(instance: &str, drive: &str) -> bool {
-    instance
-        .split_whitespace()
-        .skip(1)
-        .any(|d| d.eq_ignore_ascii_case(drive))
-}
-
 #[cfg(windows)]
 mod win_impl {
     use windows::Win32::System::Performance::{
@@ -37,7 +29,7 @@ mod win_impl {
     };
     use windows::core::PCWSTR;
 
-    use super::{Luid, disk_instance_has_drive, parse_luid_instance};
+    use super::{Luid, parse_luid_instance};
 
     /// Keeps values above 100 % (from `pdh.h`, missing in the `windows` crate).
     const PDH_FMT_NOCAP100: u32 = 0x8000;
@@ -159,33 +151,10 @@ mod win_impl {
                 .filter(|v| *v > 0.0)
         }
     }
-
-    /// Share of time each physical disk is busy: the "Active time" of Task Manager.
-    pub struct DiskActivityCounter(CounterQuery);
-
-    impl DiskActivityCounter {
-        pub fn open() -> Option<Self> {
-            let q = CounterQuery::open(r"\PhysicalDisk(*)\% Idle Time")?;
-            q.collect(); // a rate counter needs a first sample
-            Some(Self(q))
-        }
-
-        /// `drive` is a drive letter with a colon, such as `C:`.
-        pub fn busy_percent(&self, drive: &str) -> Option<f32> {
-            if !self.0.collect() {
-                return None;
-            }
-            self.0
-                .values(PDH_FMT_DOUBLE)
-                .into_iter()
-                .find(|(name, _)| disk_instance_has_drive(name, drive))
-                .map(|(_, idle)| (100.0 - idle).clamp(0.0, 100.0) as f32)
-        }
-    }
 }
 
 #[cfg(windows)]
-pub use win_impl::{CpuPerformanceCounter, DiskActivityCounter, GpuMemoryCounter};
+pub use win_impl::{CpuPerformanceCounter, GpuMemoryCounter};
 
 #[cfg(not(windows))]
 pub struct GpuMemoryCounter;
@@ -215,32 +184,9 @@ impl CpuPerformanceCounter {
     }
 }
 
-#[cfg(not(windows))]
-pub struct DiskActivityCounter;
-
-#[cfg(not(windows))]
-impl DiskActivityCounter {
-    pub fn open() -> Option<Self> {
-        None
-    }
-
-    pub fn busy_percent(&self, _drive: &str) -> Option<f32> {
-        None
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn disk_instances_match_by_drive_letter() {
-        assert!(disk_instance_has_drive("0 C:", "c:"));
-        assert!(disk_instance_has_drive("1 D: E:", "E:"));
-        assert!(!disk_instance_has_drive("1 D: E:", "C:"));
-        assert!(!disk_instance_has_drive("_Total", "C:"));
-        assert!(!disk_instance_has_drive("2", "C:"));
-    }
 
     #[test]
     fn gpu_memory_instance_names_parse_to_luids() {

@@ -14,8 +14,8 @@ use crate::hwinfo_shm;
 use crate::igcl::IgclReader;
 use crate::nvml::NvmlReader;
 use crate::pawnio::{self, CpuVendor, PawnIoClient};
-use crate::perf_counters::{CpuPerformanceCounter, DiskActivityCounter, GpuMemoryCounter};
-use crate::windows_native;
+use crate::perf_counters::{CpuPerformanceCounter, GpuMemoryCounter};
+use crate::windows_native::{self, DiskIdleSample};
 
 /// How long to wait before reopening the Intel library after it stopped answering.
 const INTEL_GPU_RETRY: Duration = Duration::from_secs(30);
@@ -66,7 +66,7 @@ pub struct TelemetryService {
     cpu_brand: String,
     cpu_performance: Option<CpuPerformanceCounter>,
     cpu_base_mhz: Option<f32>,
-    disk_activity: Option<DiskActivityCounter>,
+    last_disk_idle: Mutex<Option<DiskIdleSample>>,
     networks: Mutex<Networks>,
     disks: Mutex<Disks>,
     last_net_sample: Mutex<Instant>,
@@ -106,7 +106,7 @@ impl TelemetryService {
             cpu_brand,
             cpu_performance: CpuPerformanceCounter::open(),
             cpu_base_mhz: windows_native::read_cpu_base_frequency_mhz(),
-            disk_activity: DiskActivityCounter::open(),
+            last_disk_idle: Mutex::new(None),
             networks: Mutex::new(networks),
             disks: Mutex::new(disks),
             last_net_sample: Mutex::new(Instant::now()),
@@ -344,13 +344,13 @@ impl TelemetryService {
             (free_pct, drives, active)
         };
         let drive_letter = active_drive.as_deref().map(|d| d.trim_end_matches('\\'));
-        let storage_temp_c = drive_letter
-            .and_then(windows_native::physical_drive_number)
-            .and_then(windows_native::read_drive_temp_c);
-        let storage_activity_percent = self
-            .disk_activity
-            .as_ref()
-            .and_then(|counter| counter.busy_percent(drive_letter?));
+        let disk_number = drive_letter.and_then(windows_native::physical_drive_number);
+        let storage_temp_c = disk_number.and_then(windows_native::read_drive_temp_c);
+        let disk_idle = disk_number.and_then(windows_native::read_disk_idle);
+        let storage_activity_percent = self.last_disk_idle.lock().ok().and_then(|mut last| {
+            let previous = std::mem::replace(&mut *last, disk_idle);
+            disk_idle?.busy_percent_since(&previous?)
+        });
         let gpu_hot_spot_temp_c = hwinfo.as_ref().and_then(|h| h.gpu_hot_spot_temp_c);
 
         if let Some(hw) = hwinfo {
