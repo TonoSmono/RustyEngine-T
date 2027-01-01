@@ -13,7 +13,7 @@ use crate::gpu::{GpuReading, select_gpu};
 use crate::hwinfo_shm;
 use crate::igcl::IgclReader;
 use crate::nvml::NvmlReader;
-use crate::pawnio::{self, PawnIoClient};
+use crate::pawnio::{self, CpuVendor, PawnIoClient};
 use crate::perf_counters::{CpuPerformanceCounter, DiskActivityCounter, GpuMemoryCounter};
 use crate::windows_native;
 
@@ -98,7 +98,7 @@ impl TelemetryService {
         let networks = Networks::new_with_refreshed_list();
         let disks = Disks::new_with_refreshed_list();
         let nvml = NvmlReader::try_new();
-        let pawnio = PawnIoClient::try_open_amd();
+        let pawnio = PawnIoClient::try_open();
 
         Self {
             sys: Mutex::new(sys),
@@ -123,7 +123,7 @@ impl TelemetryService {
 
     pub fn reload_driver(&self) {
         if let Ok(mut guard) = self.pawnio.lock() {
-            *guard = PawnIoClient::try_open_amd();
+            *guard = PawnIoClient::try_open();
         }
     }
 
@@ -180,12 +180,12 @@ impl TelemetryService {
             )
         };
 
-        // 2. PawnIO (AMD Ryzen 5 9600X Zen 5 SMN temp & RAPL power) + optional HWiNFO Shared Memory
+        // 2. PawnIO (AMD Ryzen SMN temp, Intel Core thermal sensor, RAPL power) + optional HWiNFO Shared Memory
         let pawn_reading = self
             .pawnio
             .lock()
             .ok()
-            .and_then(|mut g| g.as_mut().map(PawnIoClient::read_amd_cpu))
+            .and_then(|mut g| g.as_mut().map(PawnIoClient::read_cpu))
             .unwrap_or_default();
 
         let hwinfo = hwinfo_shm::read_hwinfo_shared_memory();
@@ -211,11 +211,15 @@ impl TelemetryService {
             });
         }
         if let Some(v) = cpu_temp_c {
+            let (id, name) = match CpuVendor::detect() {
+                Some(CpuVendor::Amd) => ("tctl", "CPU Package (Tctl/Tdie)"),
+                _ => ("package", "CPU Package"),
+            };
             all_sensors.push(SensorInfo {
-                identifier: "/cpu/temperature/tctl".to_string(),
+                identifier: format!("/cpu/temperature/{id}"),
                 hardware_name: cpu_brand.clone(),
                 hardware_type: "Cpu".to_string(),
-                sensor_name: "CPU Package (Tctl/Tdie)".to_string(),
+                sensor_name: name.to_string(),
                 sensor_type: "Temperature".to_string(),
                 value: Some(v),
                 unit: "°C".to_string(),
@@ -428,7 +432,7 @@ fn select_network(
 
 #[cfg(test)]
 mod tests {
-    use crate::pawnio::{decode_amd_rapl_energy_unit, decode_amd_smn_tctl_temp};
+    use crate::pawnio::{decode_amd_smn_tctl_temp, decode_rapl_energy_unit};
 
     #[test]
     fn amd_zen5_smn_temperature_decodes_with_and_without_offset() {
@@ -445,7 +449,7 @@ mod tests {
     fn amd_rapl_energy_unit_decodes_esu_16() {
         // Typical Ryzen ESU = 16 -> 0.5^16 ≈ 15.258789 uJ
         let msr = 16u64 << 8;
-        let unit = decode_amd_rapl_energy_unit(msr);
+        let unit = decode_rapl_energy_unit(msr);
         assert!((unit - 1.52587890625e-5).abs() < 1e-12);
     }
 }

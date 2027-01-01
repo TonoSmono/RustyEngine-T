@@ -42,6 +42,7 @@ const PORTABLE_ALLOWED_REL_PATHS: &[&str] = &[
     "PawnIO_setup.exe",
     "PawnIO-NOTICE.txt",
     "pawnio/AMDFamily17.bin",
+    "pawnio/IntelMSR.bin",
     "pawnio/COPYING.txt",
 ];
 

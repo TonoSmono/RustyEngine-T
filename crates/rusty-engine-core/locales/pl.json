@@ -1,6 +1,6 @@
 {
   "Admin_Restart": "Uruchom ponownie jako Administrator",
-  "Admin_WarningText": "PawnIO wymaga podwyższonych uprawnień do pełnego odczytu temperatur CPU, poboru mocy i obrotów wentylatorów.",
+  "Admin_WarningText": "PawnIO wymaga podwyższonych uprawnień do odczytu temperatury i poboru mocy CPU.",
   "Admin_WarningTitle": "Brak uprawnień Administratora:",
   "Alert_Cpu": "Przegrzanie CPU!",
   "Alert_CpuAndGpu": "Przegrzanie CPU i GPU!",
@@ -39,7 +39,7 @@
   "Driver_Install": "Zainstaluj PawnIO",
   "Driver_OpenSite": "Otwórz stronę PawnIO",
   "Driver_RestartWindows": "PawnIO zainstalowano. Uruchom ponownie system Windows, aby odczytywać sensory.",
-  "Driver_WarningText": "bez niego temperatura i pobór mocy CPU oraz obroty wentylatorów są niedostępne nawet jako Administrator. Po instalacji uruchom aplikację ponownie.",
+  "Driver_WarningText": "bez niego temperatura i pobór mocy CPU są niedostępne nawet jako Administrator. Po instalacji uruchom aplikację ponownie.",
   "Driver_WarningTitle": "Brak sterownika PawnIO:",
   "Editor_Dividers": "Linie podziału",
   "Editor_Duration": "Czas (sek.)",

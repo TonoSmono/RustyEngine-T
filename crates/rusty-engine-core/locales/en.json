@@ -1,6 +1,6 @@
 {
   "Admin_Restart": "Restart as Administrator",
-  "Admin_WarningText": "PawnIO needs elevated rights to read CPU temperatures, power draw, and fan speeds.",
+  "Admin_WarningText": "PawnIO needs elevated rights to read the CPU temperature and power draw.",
   "Admin_WarningTitle": "No Administrator rights:",
   "Alert_Cpu": "CPU is overheating!",
   "Alert_CpuAndGpu": "CPU and GPU are overheating!",
@@ -39,7 +39,7 @@
   "Driver_Install": "Install PawnIO",
   "Driver_OpenSite": "Open PawnIO website",
   "Driver_RestartWindows": "PawnIO is installed. Restart Windows to start reading the sensors.",
-  "Driver_WarningText": "without it CPU temperature, power and fan speeds are unavailable, even as Administrator. Restart the app after installing it.",
+  "Driver_WarningText": "without it CPU temperature and power are unavailable, even as Administrator. Restart the app after installing it.",
   "Driver_WarningTitle": "PawnIO driver not installed:",
   "Editor_Dividers": "Divider lines",
   "Editor_Duration": "Time (sec.)",

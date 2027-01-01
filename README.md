@@ -25,7 +25,9 @@ A lightweight, **100% native Rust** Windows desktop application (formerly `Steel
 - **PC Hardware Telemetry (`rusty-engine-telemetry`)**
   - **NVIDIA GPUs (including RTX 50-series / Blackwell such as RTX 5060 Ti 16GB)** via dynamic `nvml.dll` loading (no admin privileges required, automatic Blackwell `255°C` HotSpot lock filter, automatic discrete GPU priority over integrated Radeon/Intel GPUs).
   - **Intel GPUs (Arc, Iris, UHD)** via the driver's own `ControlLib.dll` (no admin privileges required): load, temperature, video memory, power, and fan speed.
-  - **AMD Ryzen CPUs (including Ryzen 5 9600X Zen 5 / Family `1Ah`)** via the official signed **PawnIO** driver + bundled official `AMDFamily17.bin` module (zero WinRing0, zero Windows Defender false positives), plus bounds-checked **HWiNFO64 Shared Memory** support for Intel CPUs, motherboards, and SuperIO fans.
+  - **AMD Ryzen CPUs (including Ryzen 5 9600X Zen 5 / Family `1Ah`)** via the official signed **PawnIO** driver + bundled official `AMDFamily17.bin` module (zero WinRing0, zero Windows Defender false positives).
+  - **Intel Core CPUs** via the same driver + bundled official `IntelMSR.bin` module: package temperature and power.
+  - Bounds-checked **HWiNFO64 Shared Memory** support for motherboards, SuperIO fans, the GPU hot spot, and as a fallback for the CPU.
   - Native Windows user-mode NVMe/SATA drive temperatures, CPU utilization, RAM usage, network throughput (with virtual interface filtering), and laptop battery telemetry.
 - **SteelSeries OLED Engine (`RUSTY_ENGINE`)**
   - 6 crisp 1-bit bitmap layouts (`Two Lines`, `Three Lines`, `2×2 Grid`, `Progress Bars`, `Sparkline`, `Hero / Clock`), 1:1 live preview, OLED Pixel Shift anti-burn-in, temperature alerts, and dedicated peripheral battery / mouse DPI metrics & 7×7 pixel icons.
@@ -81,7 +83,7 @@ rusty-engine-probe.exe --watch
 # Print an anonymized HID & peripheral diagnostic report (attach to GitHub device requests)
 rusty-engine-probe.exe --dump
 
-# Check live PC telemetry (Ryzen PawnIO, NVIDIA NVML, Intel Arc, RAM, NVMe)
+# Check live PC telemetry (Ryzen / Intel Core PawnIO, NVIDIA NVML, Intel Arc, RAM, NVMe)
 rusty-engine-probe.exe --sensors
 
 # Machine-readable JSON output (combine with --list or --sensors)

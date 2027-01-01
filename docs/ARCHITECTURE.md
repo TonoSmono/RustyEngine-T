@@ -69,11 +69,12 @@ Wireless gaming mice frequently stop answering queries or report `0%` once they 
    - Loads `C:\Windows\System32\ControlLib.dll` (Intel Graphics Control Library, installed by the graphics driver) at runtime, without admin rights. Load and power come from activity and energy counters, so they appear with the second sample.
    - Video memory in use comes from the Windows `GPU Adapter Memory` performance counter and the total from DXGI, matched by adapter LUID.
    - Reopens the library after a graphics driver update while the app is running.
-3. **AMD Ryzen CPUs via PawnIO (`pawnio.rs`)**
-   - Communicates directly with the official signed **PawnIO** kernel driver (`PawnIOLib.dll` loaded from trusted absolute install paths) and the bundled official signed `pawnio\AMDFamily17.bin` module without ever loading unsigned WinRing0 drivers.
+3. **AMD Ryzen and Intel Core CPUs via PawnIO (`pawnio.rs`)**
+   - Communicates directly with the official signed **PawnIO** kernel driver (`PawnIOLib.dll` loaded from trusted absolute install paths) and the bundled official signed `pawnio\AMDFamily17.bin` or `pawnio\IntelMSR.bin` module, chosen by CPUID vendor, without ever loading unsigned WinRing0 drivers.
    - Supports AMD Ryzen Family `17h–1Ah` (including **Ryzen 5 9600X Zen 5 / Granite Ridge `0x1A44`**) via SMN (`0x00059800` `THM_TCON_CUR_TMP`) and RAPL MSRs (`0xC0010299` / `0xC001029B`), strictly synchronized with `Global\Access_PCI` (aborting SMN reads if the mutex cannot be acquired so HWiNFO64 / Ryzen Master never collide).
-4. **Intel CPUs, Motherboards & Native Sensors (`hwinfo_shm.rs`, `windows_native.rs`)**
-   - Bounds-checked **HWiNFO64 Shared Memory** reader (`Global\HWiNFO_SENS_SM2`, synchronized with `Global\HWiNFO_SM2_MUTEX` + `VirtualQuery`) provides Intel CPU, motherboard, and SuperIO fan sensors when HWiNFO64 is running.
+   - Supports Intel Core via MSRs only: package temperature is the limit in `0x1A2` minus the readout in `0x1B1`, package power comes from the RAPL counter `0x611` with the unit in `0x606`.
+4. **Motherboards & Native Sensors (`hwinfo_shm.rs`, `windows_native.rs`)**
+   - Bounds-checked **HWiNFO64 Shared Memory** reader (`Global\HWiNFO_SENS_SM2`, synchronized with `Global\HWiNFO_SM2_MUTEX` + `VirtualQuery`) provides motherboard, SuperIO fan, and GPU hot spot sensors when HWiNFO64 is running, and CPU temperature and power when PawnIO has none.
    - User-mode Windows APIs for NVMe/SATA SMART temperatures, CPU utilization, RAM, network counters, and laptop battery.
 
 ---

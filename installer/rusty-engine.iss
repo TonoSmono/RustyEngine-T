@@ -63,9 +63,9 @@ english.TaskAutostartAdmin=As Administrator via Task Scheduler (no UAC prompt, f
 polish.TaskAutostartAdmin=Jako Administrator przez Harmonogram Zadań (bez UAC, pełne sensory CPU)
 ukrainian.TaskAutostartAdmin=Як Адміністратор через Планувальник завдань (без UAC, повні сенсори CPU)
 
-english.TaskPawnIo=Install PawnIO driver (optional — enables CPU temperature, power & fan sensors)
-polish.TaskPawnIo=Zainstaluj sterownik PawnIO (opcjonalnie — temperatury i moc CPU oraz wentylatory)
-ukrainian.TaskPawnIo=Встановити драйвер PawnIO (необов'язково — температура, потужність CPU та вентилятори)
+english.TaskPawnIo=Install PawnIO driver (optional — enables CPU temperature & power sensors)
+polish.TaskPawnIo=Zainstaluj sterownik PawnIO (opcjonalnie — temperatura i moc CPU)
+ukrainian.TaskPawnIo=Встановити драйвер PawnIO (необов'язково — температура й потужність CPU)
 
 english.TaskDesktopIcon=Create a desktop shortcut
 polish.TaskDesktopIcon=Utwórz skrót na pulpicie
@@ -97,6 +97,9 @@ Source: "{#StageDir}\PawnIO-NOTICE.txt"; DestDir: "{app}"; Flags: ignoreversion
 #endif
 #if FileExists(StageDir + "\pawnio\AMDFamily17.bin")
 Source: "{#StageDir}\pawnio\AMDFamily17.bin"; DestDir: "{app}\pawnio"; Flags: ignoreversion
+#endif
+#if FileExists(StageDir + "\pawnio\IntelMSR.bin")
+Source: "{#StageDir}\pawnio\IntelMSR.bin"; DestDir: "{app}\pawnio"; Flags: ignoreversion
 #endif
 #if FileExists(StageDir + "\pawnio\COPYING.txt")
 Source: "{#StageDir}\pawnio\COPYING.txt"; DestDir: "{app}\pawnio"; Flags: ignoreversion
