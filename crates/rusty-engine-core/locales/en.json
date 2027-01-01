@@ -308,6 +308,7 @@
   "Updater_CheckNow": "Check for updates",
   "Updater_Checking": "Checking GitHub Releases...",
   "Updater_CurrentVersion": "Version: v{0} ({1})",
+  "Updater_Disabled": "Updates are turned off in this build.",
   "Updater_Dismiss": "Dismiss",
   "Updater_Downloading": "Downloading v{0}: {1} / {2} MB ({3}%)",
   "Updater_Error": "Update error: {0}",

@@ -308,6 +308,7 @@
   "Updater_CheckNow": "Sprawdź aktualizacje",
   "Updater_Checking": "Sprawdzanie GitHub Releases...",
   "Updater_CurrentVersion": "Wersja: v{0} ({1})",
+  "Updater_Disabled": "Aktualizacje są wyłączone w tej wersji.",
   "Updater_Dismiss": "Zamknij",
   "Updater_Downloading": "Pobieranie v{0}: {1} / {2} MB ({3}%)",
   "Updater_Error": "Błąd aktualizacji: {0}",

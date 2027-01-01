@@ -22,7 +22,7 @@ use rusty_engine_core::localization::Localizer;
 use rusty_engine_core::peripherals::PeripheralState;
 use rusty_engine_core::scheduler::{RenderedFrame, ScreenSchedulerService};
 use rusty_engine_core::updater::{
-    InstallMode, UpdateStatus, embedded_release_pubkey_hex, should_auto_check,
+    InstallMode, UPDATES_ENABLED, UpdateStatus, embedded_release_pubkey_hex, should_auto_check,
 };
 use rusty_engine_peripherals::PeripheralManager;
 use rusty_engine_telemetry::TelemetryService;
@@ -362,6 +362,9 @@ fn main() {
         let backoff = Arc::clone(&auto_check_backoff_until);
         let queue_save = Arc::clone(&request_config_save);
         Arc::new(move |manual: bool| {
+            if !UPDATES_ENABLED {
+                return;
+            }
             if busy
                 .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
                 .is_err()
@@ -908,9 +911,11 @@ fn main() {
     let item_pill_ct = MenuItem::new(Localizer::get("Tray_ClickThroughPill"), true, None);
     let item_exit = MenuItem::new(Localizer::get("Tray_Exit"), true, None);
 
+    let _ = menu.append(&item_open);
+    if UPDATES_ENABLED {
+        let _ = menu.append(&item_update);
+    }
     let _ = menu.append_items(&[
-        &item_open,
-        &item_update,
         &PredefinedMenuItem::separator(),
         &item_pause,
         &item_next,
@@ -950,7 +955,7 @@ fn main() {
 
         // Periodic background auto-update schedule check (every 60s evaluates 24h interval + error backoff)
         let now_inst = Instant::now();
-        if now_inst >= next_auto_check {
+        if UPDATES_ENABLED && now_inst >= next_auto_check {
             next_auto_check = now_inst + Duration::from_secs(60);
             let backoff_active = auto_check_backoff_until
                 .lock()

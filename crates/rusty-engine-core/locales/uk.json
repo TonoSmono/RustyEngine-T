@@ -308,6 +308,7 @@
   "Updater_CheckNow": "Перевірити оновлення",
   "Updater_Checking": "Перевірка GitHub Releases...",
   "Updater_CurrentVersion": "Версія: v{0} ({1})",
+  "Updater_Disabled": "Оновлення вимкнено в цій збірці.",
   "Updater_Dismiss": "Закрити",
   "Updater_Downloading": "Завантаження v{0}: {1} / {2} МБ ({3}%)",
   "Updater_Error": "Помилка оновлення: {0}",

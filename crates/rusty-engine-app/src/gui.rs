@@ -16,7 +16,7 @@ use rusty_engine_core::models::{
     WidgetSlotConfig, localize_screen_names,
 };
 use rusty_engine_core::peripherals::{DeviceStatus, PeripheralKind, PeripheralState};
-use rusty_engine_core::updater::{InstallMode, UpdateStatus};
+use rusty_engine_core::updater::{InstallMode, UPDATES_ENABLED, UpdateStatus};
 
 use crate::ipc::{EditorSnapshot, IpcClient, IpcCommand, IpcResponse};
 use crate::pill_renderer::PillRenderer;
@@ -1645,6 +1645,10 @@ impl RustyEditorApp {
             "Updater_CurrentVersion",
             &[&self.snapshot.app_version, &mode_label],
         ));
+        if !UPDATES_ENABLED {
+            ui.label(Localizer::get("Updater_Disabled"));
+            return;
+        }
         ui.label(if self.snapshot.release_signing_enforced {
             Localizer::get("Updater_VerifySigned")
         } else {
