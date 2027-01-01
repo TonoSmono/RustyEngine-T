@@ -7,7 +7,7 @@ use rusty_engine_core::hardware::{MetricFormatter, MetricHistoryStore, NetworkAd
 use rusty_engine_core::localization::{AppLanguage, Localizer, ScreenNames};
 use rusty_engine_core::models::{
     AlertKind, AlertStatus, AppConfig, HardwareSnapshot, LayoutTemplate, MetricType,
-    OledDeviceProfile, OledDeviceSpec, OledRenderMode, ScreenConfig, TemperatureUnit,
+    OledDeviceProfile, OledDeviceSpec, OledRenderMode, PillTheme, ScreenConfig, TemperatureUnit,
     WidgetSlotConfig,
 };
 use rusty_engine_core::peripherals::{
@@ -87,8 +87,22 @@ fn config_migrates_v2_csharp_json_to_v3_rusty_engine() {
     assert_eq!(cfg.config_version, AppConfig::CURRENT_VERSION);
     assert_eq!(cfg.language.as_deref(), Some("pl"));
     assert_eq!(cfg.screens[0].slots.len(), 2); // padded to TwoLines required count
-    assert!(cfg.pill_widget.enabled);
+    assert!(!cfg.pill_widget.enabled);
     assert!(cfg.peripherals.enable_bluetooth);
+}
+
+#[test]
+fn pill_is_off_by_default_but_saved_choice_is_kept() {
+    let fresh = AppConfig::default();
+    assert!(!fresh.pill_widget.enabled);
+    assert_eq!(fresh.pill_widget.theme, PillTheme::AutoWindows);
+
+    let saved: AppConfig = serde_json::from_str(
+        r#"{ "configVersion": 3, "pillWidget": { "enabled": true, "theme": "DarkSteel" } }"#,
+    )
+    .expect("v3 json parses");
+    assert!(saved.pill_widget.enabled);
+    assert_eq!(saved.pill_widget.theme, PillTheme::DarkSteel);
 }
 
 #[test]

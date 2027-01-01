@@ -34,7 +34,7 @@ A primary engineering goal of RustyEngine is maintaining a **~5–13 MB idle RAM
    - When closed to tray, the child process exits completely, guaranteeing **100% GPU/OpenGL driver memory release** back to Windows, unlimited re-open cycles (never hitting `winit`'s single-`EventLoop`-per-process restriction), and zero starvation of tray or `SingleInstanceGuard` events.
 3. **Floating Pill Widget (`pill_renderer.rs` + `pill_window.rs`)**
    - Rendered using CPU-based software vector rasterization (`tiny-skia` + `ab_glyph`) into a premultiplied BGRA8888 buffer and presented via Win32 `UpdateLayeredWindow` (`AC_SRC_ALPHA`).
-   - **Strictly event-driven** (`MsgWaitForMultipleObjects` + atomic revision counter): redraws occur only when battery %, charging state, DPI, or pill settings change (~0.5 MB memory, ~0% CPU/GPU while idle).
+   - **Strictly event-driven** (`MsgWaitForMultipleObjects` + atomic revision counter): redraws occur only when battery %, charging state, DPI, pill settings, or Windows settings change (~0.5 MB memory, ~0% CPU/GPU while idle).
    - Created with `WS_EX_LAYERED | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE` with multi-monitor magnetic snapping (`MonitorFromWindow`) so it floats cleanly without appearing in `Alt+Tab` or stealing focus from games.
 
 ---

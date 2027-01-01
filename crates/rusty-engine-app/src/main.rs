@@ -4,6 +4,7 @@ mod gui;
 mod ipc;
 mod pill_renderer;
 mod pill_window;
+mod theme;
 mod updater;
 mod windows_sys;
 

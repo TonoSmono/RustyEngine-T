@@ -20,6 +20,7 @@ use rusty_engine_core::updater::{InstallMode, UpdateStatus};
 
 use crate::ipc::{EditorSnapshot, IpcClient, IpcCommand, IpcResponse};
 use crate::pill_renderer::PillRenderer;
+use crate::theme::{self, Palette};
 use crate::windows_sys::{self, PawnIoSetupResult};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -85,7 +86,7 @@ pub fn run_editor_client(port: u16, token: String) {
         "RustyEngine",
         options,
         Box::new(move |cc| {
-            apply_steelseries_dark_theme(&cc.egui_ctx);
+            theme::install(&cc.egui_ctx);
             let mut app = app;
             app.start_ipc_worker(cc.egui_ctx.clone());
             Ok(Box::new(app))
@@ -441,30 +442,28 @@ impl eframe::App for RustyEditorApp {
 
         // Top bar: brand, GameSense status, live OLED preview & playback controls
         egui::TopBottomPanel::top("top_header").show(ctx, |ui| {
+            let pal = Palette::of(ui.visuals());
             ui.add_space(6.0);
             ui.horizontal(|ui| {
                 ui.label(
                     RichText::new("RustyEngine")
                         .size(20.0)
                         .strong()
-                        .color(Color32::from_rgb(255, 90, 31)),
+                        .color(pal.accent),
                 );
                 ui.separator();
 
                 let (dot_color, label) = match self.snapshot.gamesense_state.as_str() {
                     "Connected" => (
-                        Color32::from_rgb(76, 217, 130),
+                        pal.success,
                         Localizer::format(
                             "Connection_Connected",
                             &[&self.snapshot.device_display_name],
                         ),
                     ),
-                    "Connecting" => (
-                        Color32::from_rgb(255, 193, 7),
-                        Localizer::get("Connection_Connecting"),
-                    ),
+                    "Connecting" => (pal.warning, Localizer::get("Connection_Connecting")),
                     "Error" => (
-                        Color32::from_rgb(245, 86, 86),
+                        pal.error,
                         Localizer::format(
                             "Connection_Error",
                             &[self
@@ -474,7 +473,7 @@ impl eframe::App for RustyEditorApp {
                                 .unwrap_or(&Localizer::get("Connection_UnknownError"))],
                         ),
                     ),
-                    _ => (Color32::GRAY, Localizer::get("Connection_Disconnected")),
+                    _ => (pal.muted, Localizer::get("Connection_Disconnected")),
                 };
                 let (dot_rect, _) =
                     ui.allocate_exact_size(egui::vec2(10.0, 10.0), egui::Sense::hover());
@@ -508,11 +507,11 @@ impl eframe::App for RustyEditorApp {
                 UpdateStatus::Available(rel) => {
                     ui.add_space(4.0);
                     egui::Frame::group(ui.style())
-                        .fill(Color32::from_rgb(24, 38, 52))
+                        .fill(pal.info_banner)
                         .show(ui, |ui| {
                             ui.horizontal(|ui| {
                                 ui.colored_label(
-                                    Color32::from_rgb(100, 210, 255),
+                                    pal.info,
                                     Localizer::format("Updater_AvailableBanner", &[&rel.version]),
                                 );
                                 if ui.button(Localizer::get("Updater_UpdateNow")).clicked() {
@@ -551,7 +550,7 @@ impl eframe::App for RustyEditorApp {
                 } => {
                     ui.add_space(4.0);
                     egui::Frame::group(ui.style())
-                        .fill(Color32::from_rgb(24, 38, 52))
+                        .fill(pal.info_banner)
                         .show(ui, |ui| {
                             let dl_mb = format!("{:.1}", *downloaded_bytes as f64 / 1_048_576.0);
                             let tot_mb = format!("{:.1}", *total_bytes as f64 / 1_048_576.0);
@@ -579,7 +578,7 @@ impl eframe::App for RustyEditorApp {
                 UpdateStatus::Verifying { version } => {
                     ui.add_space(4.0);
                     egui::Frame::group(ui.style())
-                        .fill(Color32::from_rgb(24, 38, 52))
+                        .fill(pal.info_banner)
                         .show(ui, |ui| {
                             let key = if self.snapshot.release_signing_enforced {
                                 "Updater_VerifyingSigned"
@@ -592,7 +591,7 @@ impl eframe::App for RustyEditorApp {
                 UpdateStatus::LaunchingInstaller { version } => {
                     ui.add_space(4.0);
                     egui::Frame::group(ui.style())
-                        .fill(Color32::from_rgb(24, 48, 34))
+                        .fill(pal.success_banner)
                         .show(ui, |ui| {
                             ui.label(Localizer::format("Updater_Launching", &[version]));
                         });
@@ -600,11 +599,11 @@ impl eframe::App for RustyEditorApp {
                 UpdateStatus::Error(err) => {
                     ui.add_space(4.0);
                     egui::Frame::group(ui.style())
-                        .fill(Color32::from_rgb(56, 24, 24))
+                        .fill(pal.error_banner)
                         .show(ui, |ui| {
                             ui.horizontal_wrapped(|ui| {
                                 ui.colored_label(
-                                    Color32::from_rgb(255, 130, 130),
+                                    pal.error_banner_text,
                                     Localizer::format("Updater_Error", &[err]),
                                 );
                                 if ui.button(Localizer::get("Updater_Retry")).clicked() {
@@ -623,7 +622,7 @@ impl eframe::App for RustyEditorApp {
             if !self.snapshot.pawnio_installed || !self.snapshot.is_admin {
                 ui.add_space(4.0);
                 egui::Frame::group(ui.style())
-                    .fill(Color32::from_rgb(45, 32, 22))
+                    .fill(pal.warning_banner)
                     .show(ui, |ui| {
                         ui.horizontal_wrapped(|ui| {
                             if !self.snapshot.pawnio_installed {
@@ -697,7 +696,7 @@ impl eframe::App for RustyEditorApp {
                 ui.horizontal(|ui| {
                     egui::Frame::group(ui.style())
                         .fill(Color32::BLACK)
-                        .stroke(egui::Stroke::new(1.5_f32, Color32::from_rgb(255, 90, 31)))
+                        .stroke(egui::Stroke::new(1.5_f32, pal.accent))
                         .show(ui, |ui| {
                             let sz = egui::vec2(
                                 self.snapshot.oled_width as f32 * 2.5,
@@ -713,7 +712,7 @@ impl eframe::App for RustyEditorApp {
                             self.snapshot.device_display_name, self.snapshot.seconds_remaining
                         ));
                         if let Some(toast) = &self.status_toast {
-                            ui.colored_label(Color32::from_rgb(76, 217, 130), toast);
+                            ui.colored_label(pal.success, toast);
                         }
                     });
                 });
@@ -1162,7 +1161,7 @@ impl RustyEditorApp {
         });
 
         ui.horizontal(|ui| {
-            ui.label(Localizer::get("Ui_Theme"));
+            ui.label(Localizer::get("Pill_Theme"));
             *dirty |= ui
                 .selectable_value(
                     &mut p.theme,
@@ -1686,6 +1685,7 @@ impl RustyEditorApp {
 
         let upd_busy = self.snapshot.update_status.is_busy();
         let upd_status = self.snapshot.update_status.clone();
+        let pal = Palette::of(ui.visuals());
         ui.horizontal(|ui| {
             if ui
                 .add_enabled(
@@ -1701,14 +1701,11 @@ impl RustyEditorApp {
                     ui.label(Localizer::get("Updater_Checking"));
                 }
                 UpdateStatus::UpToDate => {
-                    ui.colored_label(
-                        Color32::from_rgb(76, 217, 130),
-                        Localizer::get("Updater_UpToDate"),
-                    );
+                    ui.colored_label(pal.success, Localizer::get("Updater_UpToDate"));
                 }
                 UpdateStatus::Available(rel) => {
                     ui.colored_label(
-                        Color32::from_rgb(100, 210, 255),
+                        pal.info,
                         Localizer::format("Updater_AvailableBanner", &[&rel.version]),
                     );
                     if ui.button(Localizer::get("Updater_UpdateNow")).clicked() {
@@ -1716,22 +1713,10 @@ impl RustyEditorApp {
                     }
                 }
                 UpdateStatus::Error(err) => {
-                    ui.colored_label(
-                        Color32::from_rgb(245, 86, 86),
-                        Localizer::format("Updater_Error", &[err]),
-                    );
+                    ui.colored_label(pal.error, Localizer::format("Updater_Error", &[err]));
                 }
                 _ => {}
             }
         });
     }
-}
-
-fn apply_steelseries_dark_theme(ctx: &egui::Context) {
-    let mut visuals = egui::Visuals::dark();
-    visuals.window_fill = Color32::from_rgb(18, 21, 28);
-    visuals.panel_fill = Color32::from_rgb(18, 21, 28);
-    visuals.selection.bg_fill = Color32::from_rgb(255, 90, 31);
-    visuals.widgets.active.bg_fill = Color32::from_rgb(255, 90, 31);
-    ctx.set_visuals(visuals);
 }

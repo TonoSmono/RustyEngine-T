@@ -7,7 +7,7 @@ A lightweight, **100% native Rust** Windows desktop application (formerly `Steel
 - **Ultra-Low Memory Footprint (~5–13 MB RAM idle in System Tray)**
   - Pure native Rust daemon with no .NET Runtime, no Electron, and no WebView2.
   - On-demand **`egui`** settings & layout editor launched as a short-lived child process (`--editor`): closing to tray exits the GUI process completely, returning 100% of OpenGL/GUI RAM to Windows immediately.
-- **Floating Pill Widget (`Win32 Layered Window` + `tiny-skia`)**
+- **Floating Pill Widget (`Win32 Layered Window` + `tiny-skia`)**, off by default: turn it on in the tray menu or on the editor's pill widget tab
   - Event-driven software-rendered rounded capsule (~0.5 MB RAM, ~0% CPU/GPU while idle).
   - Uses `WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE` so it never appears in `Alt+Tab` and never steals focus from fullscreen or borderless games.
   - Displays live **mouse battery + live DPI** (with brief accent highlight on DPI changes), **headset battery**, **wireless keyboards** (including split BLE/ZMK keyboards), and **game controllers** — dynamically scaling from 1 to N connected devices.

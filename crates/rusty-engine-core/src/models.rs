@@ -146,9 +146,9 @@ pub enum PillOrientation {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
 pub enum PillTheme {
-    #[default]
     DarkSteel,
     Light,
+    #[default]
     AutoWindows,
 }
 
@@ -886,7 +886,8 @@ impl Default for PeripheralsConfig {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PillWidgetConfig {
-    #[serde(default = "default_true")]
+    /// Off by default: the pill is useful only with wireless peripherals.
+    #[serde(default)]
     pub enabled: bool,
     #[serde(default = "default_true")]
     pub always_on_top: bool,
@@ -924,7 +925,7 @@ pub struct PillWidgetConfig {
 impl Default for PillWidgetConfig {
     fn default() -> Self {
         Self {
-            enabled: true,
+            enabled: false,
             always_on_top: true,
             lock_position: false,
             click_through: false,
@@ -936,7 +937,7 @@ impl Default for PillWidgetConfig {
             opacity: 0.92,
             scale: 1.0,
             orientation: PillOrientation::Horizontal,
-            theme: PillTheme::DarkSteel,
+            theme: PillTheme::AutoWindows,
             pos_x: None,
             pos_y: None,
             device_order: Vec::new(),
