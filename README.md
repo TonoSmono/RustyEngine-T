@@ -128,7 +128,7 @@ The final C#/.NET 10 version (`SteelSeriesEngine.ResourceMonitor`) is archived o
 ## Contributors
 
 - [mmadej20](https://github.com/mmadej20) — author and maintainer
-- [TonoSmono](https://github.com/TonoSmono) — Intel CPU and GPU sensors, presets, undo, German and Czech, editor and OLED fixes
+- [TonoSmono](https://github.com/TonoSmono) — language switching (Ukrainian, English, Polish), PawnIO setup help and bug fixes in .NET 1.1.0; Intel CPU and GPU sensors, presets, undo, German and Czech, editor and OLED fixes in 2.2.0
 
 ## License
 
