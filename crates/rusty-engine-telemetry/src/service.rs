@@ -1,5 +1,5 @@
 use std::sync::{Arc, Mutex};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use chrono::Local;
 use rusty_engine_core::hardware::NetworkAdapterNames;
@@ -9,10 +9,56 @@ use rusty_engine_core::scheduler::SnapshotProvider;
 use sysinfo::{Disks, Networks, System};
 
 use crate::cpu_load::CpuLoadSampler;
+use crate::gpu::{GpuReading, select_gpu};
 use crate::hwinfo_shm;
-use crate::nvml::{NvidiaGpuReading, NvmlReader};
+use crate::igcl::IgclReader;
+use crate::nvml::NvmlReader;
 use crate::pawnio::{self, PawnIoClient};
+use crate::perf_counters::GpuMemoryCounter;
 use crate::windows_native;
+
+/// How long to wait before reopening the Intel library after it stopped answering.
+const INTEL_GPU_RETRY: Duration = Duration::from_secs(30);
+
+/// Intel GPU reader that survives a graphics driver update while the app is running.
+struct IntelGpu {
+    reader: Option<IgclReader>,
+    memory: Option<GpuMemoryCounter>,
+    /// Set only after a reader that worked has failed, so PCs without an Intel GPU never retry.
+    retry_at: Option<Instant>,
+}
+
+impl IntelGpu {
+    fn open() -> Self {
+        let reader = IgclReader::try_new();
+        let memory = reader.as_ref().and_then(|_| GpuMemoryCounter::open());
+        Self {
+            reader,
+            memory,
+            retry_at: None,
+        }
+    }
+
+    fn read_all(&mut self) -> Vec<GpuReading> {
+        if self.retry_at.is_some_and(|t| Instant::now() >= t) {
+            *self = Self::open();
+            if self.reader.is_none() {
+                self.retry_at = Some(Instant::now() + INTEL_GPU_RETRY);
+            }
+        }
+        let Some(reader) = self.reader.as_mut() else {
+            return Vec::new();
+        };
+        match reader.read_all(self.memory.as_ref()) {
+            Some(list) => list,
+            None => {
+                self.reader = None;
+                self.retry_at = Some(Instant::now() + INTEL_GPU_RETRY);
+                Vec::new()
+            }
+        }
+    }
+}
 
 pub struct TelemetryService {
     sys: Mutex<System>,
@@ -22,6 +68,7 @@ pub struct TelemetryService {
     disks: Mutex<Disks>,
     last_net_sample: Mutex<Instant>,
     nvml: Option<NvmlReader>,
+    intel_gpu: Mutex<IntelGpu>,
     pawnio: Mutex<Option<PawnIoClient>>,
     peripherals_source: Arc<Mutex<Vec<PeripheralState>>>,
 }
@@ -58,6 +105,7 @@ impl TelemetryService {
             disks: Mutex::new(disks),
             last_net_sample: Mutex::new(Instant::now()),
             nvml,
+            intel_gpu: Mutex::new(IntelGpu::open()),
             pawnio: Mutex::new(pawnio),
             peripherals_source,
         }
@@ -173,48 +221,51 @@ impl TelemetryService {
             });
         }
 
-        // 3. NVIDIA GPU via NVML (RTX 5060 Ti 16GB — automatically prioritized over integrated GPU)
-        let nvidia_gpus: Vec<NvidiaGpuReading> = self
+        // 3. GPUs: NVIDIA via NVML, Intel Arc / integrated via IGCL. Without a choice by the user
+        //    the card with the most dedicated memory wins over integrated graphics.
+        let mut gpus: Vec<GpuReading> = self
             .nvml
             .as_ref()
             .map(NvmlReader::read_all)
             .unwrap_or_default();
-        let gpu_devices: Vec<String> = nvidia_gpus.iter().map(|g| g.name.clone()).collect();
-        let best_gpu = select_gpu(&nvidia_gpus, config.selected_gpu_name.as_deref());
+        if let Ok(mut intel) = self.intel_gpu.lock() {
+            gpus.extend(intel.read_all());
+        }
+        let gpu_devices: Vec<String> = gpus.iter().map(|g| g.name.clone()).collect();
+        let best_gpu = select_gpu(&gpus, config.selected_gpu_name.as_deref());
 
-        if let Some(g) = &best_gpu {
-            if let Some(v) = g.load_percent {
-                all_sensors.push(SensorInfo {
-                    identifier: "/gpu/load/core".to_string(),
-                    hardware_name: g.name.clone(),
-                    hardware_type: "GpuNvidia".to_string(),
-                    sensor_name: "GPU Core".to_string(),
-                    sensor_type: "Load".to_string(),
-                    value: Some(v),
-                    unit: "%".to_string(),
-                });
-            }
-            if let Some(v) = g.temp_c {
-                all_sensors.push(SensorInfo {
-                    identifier: "/gpu/temperature/core".to_string(),
-                    hardware_name: g.name.clone(),
-                    hardware_type: "GpuNvidia".to_string(),
-                    sensor_name: "GPU Core".to_string(),
-                    sensor_type: "Temperature".to_string(),
-                    value: Some(v),
-                    unit: "°C".to_string(),
-                });
-            }
-            if let Some(v) = g.power_watts {
-                all_sensors.push(SensorInfo {
-                    identifier: "/gpu/power/total".to_string(),
-                    hardware_name: g.name.clone(),
-                    hardware_type: "GpuNvidia".to_string(),
-                    sensor_name: "GPU Power".to_string(),
-                    sensor_type: "Power".to_string(),
-                    value: Some(v),
-                    unit: "W".to_string(),
-                });
+        if let Some(g) = best_gpu {
+            for (id, sensor_name, sensor_type, value, unit) in [
+                ("/gpu/load/core", "GPU Core", "Load", g.load_percent, "%"),
+                (
+                    "/gpu/temperature/core",
+                    "GPU Core",
+                    "Temperature",
+                    g.temp_c,
+                    "°C",
+                ),
+                (
+                    "/gpu/temperature/memory",
+                    "GPU Memory",
+                    "Temperature",
+                    g.vram_temp_c,
+                    "°C",
+                ),
+                ("/gpu/clock/core", "GPU Core", "Clock", g.clock_mhz, "MHz"),
+                ("/gpu/power/total", "GPU Power", "Power", g.power_watts, "W"),
+                ("/gpu/fan/rpm", "GPU Fan", "Fan", g.fan_rpm, "RPM"),
+            ] {
+                if let Some(v) = value {
+                    all_sensors.push(SensorInfo {
+                        identifier: id.to_string(),
+                        hardware_name: g.name.clone(),
+                        hardware_type: g.hardware_type.to_string(),
+                        sensor_name: sensor_name.to_string(),
+                        sensor_type: sensor_type.to_string(),
+                        value: Some(v),
+                        unit: unit.to_string(),
+                    });
+                }
             }
         }
 
@@ -286,16 +337,16 @@ impl TelemetryService {
             cpu_temp_c,
             cpu_clock_mhz,
             cpu_power_watts,
-            gpu_name: best_gpu.as_ref().map(|g| g.name.clone()),
-            gpu_load_percent: best_gpu.as_ref().and_then(|g| g.load_percent),
-            gpu_temp_c: best_gpu.as_ref().and_then(|g| g.temp_c),
-            gpu_hot_spot_temp_c: None, // Blackwell RTX 50-series does not expose public HotSpot
-            gpu_vram_used_mb: best_gpu.as_ref().and_then(|g| g.vram_used_mb),
-            gpu_vram_total_mb: best_gpu.as_ref().and_then(|g| g.vram_total_mb),
-            gpu_vram_percent: best_gpu.as_ref().and_then(|g| g.vram_percent),
-            gpu_power_watts: best_gpu.as_ref().and_then(|g| g.power_watts),
-            gpu_fan_rpm: None,
-            gpu_fan_percent: best_gpu.as_ref().and_then(|g| g.fan_percent),
+            gpu_name: best_gpu.map(|g| g.name.clone()),
+            gpu_load_percent: best_gpu.and_then(|g| g.load_percent),
+            gpu_temp_c: best_gpu.and_then(|g| g.temp_c),
+            gpu_hot_spot_temp_c: None, // neither NVML nor IGCL exposes a hot spot
+            gpu_vram_used_mb: best_gpu.and_then(|g| g.vram_used_mb),
+            gpu_vram_total_mb: best_gpu.and_then(|g| g.vram_total_mb),
+            gpu_vram_percent: best_gpu.and_then(|g| g.vram_percent),
+            gpu_power_watts: best_gpu.and_then(|g| g.power_watts),
+            gpu_fan_rpm: best_gpu.and_then(|g| g.fan_rpm),
+            gpu_fan_percent: best_gpu.and_then(|g| g.fan_percent),
             ram_percent,
             ram_used_gb,
             ram_available_gb: ram_avail_gb,
@@ -322,27 +373,6 @@ impl SnapshotProvider for TelemetryService {
     fn capture_snapshot(&self, config: &AppConfig) -> HardwareSnapshot {
         self.capture(config)
     }
-}
-
-fn select_gpu<'a>(
-    candidates: &'a [NvidiaGpuReading],
-    preferred: Option<&str>,
-) -> Option<&'a NvidiaGpuReading> {
-    if candidates.is_empty() {
-        return None;
-    }
-    if let Some(pref) = preferred.filter(|s| !s.trim().is_empty())
-        && let Some(found) = candidates
-            .iter()
-            .find(|c| c.name.eq_ignore_ascii_case(pref))
-    {
-        return Some(found);
-    }
-    candidates.iter().max_by(|a, b| {
-        a.vram_total_mb
-            .unwrap_or(0.0)
-            .total_cmp(&b.vram_total_mb.unwrap_or(0.0))
-    })
 }
 
 fn select_network(
