@@ -96,8 +96,6 @@ rusty-engine-probe.exe --keygen-release
 
 ## In-App Updater
 
-> **Turned off in this fork** (`UPDATES_ENABLED` in `rusty-engine-core/src/updater.rs`): upstream releases would replace the fork's changes. The description below applies when it is on.
-
 RustyEngine checks GitHub Releases automatically every 24 hours (configurable under **Settings → Application Updates** or via the system tray menu) using native Windows **WinHTTP** (0 bytes idle RAM). Every download is verified against `SHA256SUMS.txt` (and strict **Ed25519** signature verification via `SHA256SUMS.txt.sig` when `RELEASE_SIGNING_PUBLIC_KEY` is configured in CI) and upgrades seamlessly for both **Inno Setup** installations and **Portable ZIP** folders.
 
 ## Documentation
