@@ -73,6 +73,8 @@ pub fn parse_hwinfo_shm_bytes(buf: &[u8]) -> Option<HwinfoSnapshot> {
         let r_id = read_u32_le(buf, base + 8)?;
         let label_orig = decode_cp1252_cstr(&buf[base + 12..base + 140]);
         let label_user = decode_cp1252_cstr(&buf[base + 140..base + 268]);
+        // HWiNFO64 translates the user label, while the original one is always English.
+        let lower = format!("{label_orig}\n{label_user}").to_ascii_lowercase();
         let label = if label_user.is_empty() {
             label_orig
         } else {
@@ -100,7 +102,6 @@ pub fn parse_hwinfo_shm_bytes(buf: &[u8]) -> Option<HwinfoSnapshot> {
             _ => "Other",
         };
 
-        let lower = label.to_ascii_lowercase();
         if r_type == 1 && val > 1.0 && val < 130.0 {
             if out.cpu_temp_c.is_none()
                 && (lower.contains("tctl/tdie") || lower.contains("cpu package"))
@@ -325,5 +326,15 @@ mod tests {
         bad[36..40].copy_from_slice(&(MIN_READING_SIZE as u32).to_le_bytes());
         bad[40..44].copy_from_slice(&1u32.to_le_bytes());
         assert!(parse_hwinfo_shm_bytes(&bad).is_none());
+    }
+
+    #[test]
+    fn sensors_are_found_when_hwinfo_runs_in_another_language() {
+        let mut buf = buffer(b"CPU [#0]", "ЦП Весь".as_bytes(), 37.0);
+        let original = buf.len() - MIN_READING_SIZE + 12;
+        write_cstr(&mut buf[original..original + 128], b"CPU Package");
+        let snap = parse_hwinfo_shm_bytes(&buf).expect("valid snapshot");
+        assert_eq!(snap.cpu_temp_c, Some(37.0));
+        assert_eq!(snap.sensors[0].sensor_name, "ЦП Весь");
     }
 }
