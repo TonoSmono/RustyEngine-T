@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::sync::Mutex;
 
 use chrono::{DateTime, Duration, Utc};
@@ -86,6 +87,12 @@ impl<P: SnapshotProvider, G: GameSenseClientApi> ScreenSchedulerService<P, G> {
 
     pub fn update_config(&self, config: AppConfig) {
         if let Ok(mut s) = self.state.lock() {
+            // Samples are stored in display units, so old ones would bend the graph.
+            if s.config.temperature_unit != config.temperature_unit
+                || s.config.network_speed_unit != config.network_speed_unit
+            {
+                self.history.clear();
+            }
             s.config = config;
         }
     }
@@ -336,7 +343,9 @@ impl<P: SnapshotProvider, G: GameSenseClientApi> ScreenSchedulerService<P, G> {
         }
     }
 
+    /// Adds one sample per metric and tick, no matter how many slots show the metric.
     fn record_history_samples(&self, snapshot: &HardwareSnapshot, config: &AppConfig) {
+        let mut recorded = HashSet::new();
         for metric in [
             MetricType::CpuLoad,
             MetricType::CpuTemp,
@@ -348,7 +357,7 @@ impl<P: SnapshotProvider, G: GameSenseClientApi> ScreenSchedulerService<P, G> {
             MetricType::HeadsetBattery,
             MetricType::MouseBattery,
         ] {
-            self.record_metric(snapshot, metric, None, config);
+            self.record_metric(snapshot, metric, None, config, &mut recorded);
         }
 
         for screen in &config.screens {
@@ -359,6 +368,7 @@ impl<P: SnapshotProvider, G: GameSenseClientApi> ScreenSchedulerService<P, G> {
                         slot.primary_metric,
                         slot.custom_sensor_id.as_deref(),
                         config,
+                        &mut recorded,
                     );
                 }
                 if slot.secondary_metric != MetricType::None {
@@ -367,6 +377,7 @@ impl<P: SnapshotProvider, G: GameSenseClientApi> ScreenSchedulerService<P, G> {
                         slot.secondary_metric,
                         slot.custom_sensor_id.as_deref(),
                         config,
+                        &mut recorded,
                     );
                 }
             }
@@ -379,12 +390,23 @@ impl<P: SnapshotProvider, G: GameSenseClientApi> ScreenSchedulerService<P, G> {
         metric: MetricType,
         custom_id: Option<&str>,
         config: &AppConfig,
+        recorded: &mut HashSet<String>,
     ) {
+        let key = MetricFormatter::history_key(metric, custom_id);
+        if recorded.contains(&key) {
+            return;
+        }
         let resolved = MetricFormatter::resolve(snapshot, metric, config, custom_id, 0, false);
         if let Some(val) = resolved.numeric_value {
-            let key = MetricFormatter::history_key(metric, custom_id);
             self.history.add_sample(&key, val);
         }
+        recorded.insert(key);
+    }
+
+    /// Recorded graph values of a metric, oldest first.
+    pub fn history_samples(&self, metric: MetricType, custom_id: Option<&str>) -> Vec<f64> {
+        self.history
+            .get_samples(&MetricFormatter::history_key(metric, custom_id))
     }
 
     fn effective_duration_seconds(config: &AppConfig, screen: &ScreenConfig) -> u32 {

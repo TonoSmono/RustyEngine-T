@@ -14,7 +14,7 @@ use crate::hwinfo_shm;
 use crate::igcl::IgclReader;
 use crate::nvml::NvmlReader;
 use crate::pawnio::{self, PawnIoClient};
-use crate::perf_counters::GpuMemoryCounter;
+use crate::perf_counters::{CpuPerformanceCounter, DiskActivityCounter, GpuMemoryCounter};
 use crate::windows_native;
 
 /// How long to wait before reopening the Intel library after it stopped answering.
@@ -64,6 +64,9 @@ pub struct TelemetryService {
     sys: Mutex<System>,
     cpu_sampler: CpuLoadSampler,
     cpu_brand: String,
+    cpu_performance: Option<CpuPerformanceCounter>,
+    cpu_base_mhz: Option<f32>,
+    disk_activity: Option<DiskActivityCounter>,
     networks: Mutex<Networks>,
     disks: Mutex<Disks>,
     last_net_sample: Mutex<Instant>,
@@ -101,6 +104,9 @@ impl TelemetryService {
             sys: Mutex::new(sys),
             cpu_sampler: CpuLoadSampler::new(),
             cpu_brand,
+            cpu_performance: CpuPerformanceCounter::open(),
+            cpu_base_mhz: windows_native::read_cpu_base_frequency_mhz(),
+            disk_activity: DiskActivityCounter::open(),
             networks: Mutex::new(networks),
             disks: Mutex::new(disks),
             last_net_sample: Mutex::new(Instant::now()),
@@ -124,7 +130,7 @@ impl TelemetryService {
     pub fn capture(&self, config: &AppConfig) -> HardwareSnapshot {
         let mut all_sensors: Vec<SensorInfo> = Vec::with_capacity(64);
 
-        // 1. CPU Load (GetSystemTimes), Frequency (CallNtPowerInformation on Windows — zero PDH!),
+        // 1. CPU Load (GetSystemTimes), Frequency (base clock times the boost counter on Windows),
         //    and RAM via sysinfo (low overhead, no admin needed).
         let cpu_load = self.cpu_sampler.sample();
         let cpu_brand = self.cpu_brand.clone();
@@ -133,7 +139,13 @@ impl TelemetryService {
             sys.refresh_memory();
 
             #[cfg(windows)]
-            let avg_clock = windows_native::read_cpu_avg_frequency_mhz();
+            let avg_clock = match &self.cpu_performance {
+                Some(counter) => self
+                    .cpu_base_mhz
+                    .zip(counter.percent_of_base())
+                    .map(|(base, pct)| base * pct / 100.0),
+                None => self.cpu_base_mhz,
+            };
             #[cfg(not(windows))]
             let avg_clock = {
                 sys.refresh_cpu_frequency();
@@ -294,6 +306,7 @@ impl TelemetryService {
         };
 
         // 5. Storage free % + NVMe temp
+        let preferred_drive = config.selected_storage_drive.as_deref().unwrap_or("");
         let (storage_free_percent, storage_drives, active_drive) = {
             let mut disks = self.disks.lock().unwrap_or_else(|e| e.into_inner());
             disks.refresh(false);
@@ -304,8 +317,15 @@ impl TelemetryService {
             let primary = disks
                 .iter()
                 .find(|d| {
-                    let mp = d.mount_point().to_string_lossy();
-                    mp.eq_ignore_ascii_case("C:\\") || mp == "/"
+                    d.mount_point()
+                        .to_string_lossy()
+                        .eq_ignore_ascii_case(preferred_drive)
+                })
+                .or_else(|| {
+                    disks.iter().find(|d| {
+                        let mp = d.mount_point().to_string_lossy();
+                        mp.eq_ignore_ascii_case("C:\\") || mp == "/"
+                    })
                 })
                 .or_else(|| disks.iter().next());
             let free_pct = primary.and_then(|d| {
@@ -319,7 +339,15 @@ impl TelemetryService {
             let active = primary.map(|d| d.mount_point().to_string_lossy().to_string());
             (free_pct, drives, active)
         };
-        let storage_temp_c = windows_native::read_primary_drive_temp_c();
+        let drive_letter = active_drive.as_deref().map(|d| d.trim_end_matches('\\'));
+        let storage_temp_c = drive_letter
+            .and_then(windows_native::physical_drive_number)
+            .and_then(windows_native::read_drive_temp_c);
+        let storage_activity_percent = self
+            .disk_activity
+            .as_ref()
+            .and_then(|counter| counter.busy_percent(drive_letter?));
+        let gpu_hot_spot_temp_c = hwinfo.as_ref().and_then(|h| h.gpu_hot_spot_temp_c);
 
         if let Some(hw) = hwinfo {
             all_sensors.extend(hw.sensors);
@@ -340,7 +368,7 @@ impl TelemetryService {
             gpu_name: best_gpu.map(|g| g.name.clone()),
             gpu_load_percent: best_gpu.and_then(|g| g.load_percent),
             gpu_temp_c: best_gpu.and_then(|g| g.temp_c),
-            gpu_hot_spot_temp_c: None, // neither NVML nor IGCL exposes a hot spot
+            gpu_hot_spot_temp_c, // only HWiNFO64 knows it: neither NVML nor IGCL exposes a hot spot
             gpu_vram_used_mb: best_gpu.and_then(|g| g.vram_used_mb),
             gpu_vram_total_mb: best_gpu.and_then(|g| g.vram_total_mb),
             gpu_vram_percent: best_gpu.and_then(|g| g.vram_percent),
@@ -354,7 +382,7 @@ impl TelemetryService {
             network_upload_bytes_per_sec: net_up,
             active_network_interface: active_net,
             storage_temp_c,
-            storage_activity_percent: None,
+            storage_activity_percent,
             storage_free_percent,
             active_storage_drive: active_drive,
             motherboard_temp_c,

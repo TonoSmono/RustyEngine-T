@@ -343,6 +343,43 @@ fn scheduler_rotates_screens_and_respects_pause() {
 }
 
 #[test]
+fn history_gets_one_sample_per_tick_and_restarts_on_unit_change() {
+    let snap = HardwareSnapshot {
+        cpu_load_percent: Some(30.0),
+        cpu_temp_c: Some(50.0),
+        ..Default::default()
+    };
+    // The default screens show the CPU load in more than one slot.
+    let mut cfg = ConfigPresets::create_default();
+    let cpu_slots = cfg
+        .screens
+        .iter()
+        .flat_map(|s| &s.slots)
+        .filter(|s| s.primary_metric == MetricType::CpuLoad)
+        .count();
+    assert!(cpu_slots > 1);
+    let scheduler = ScreenSchedulerService::new(
+        MockProvider(Mutex::new(snap)),
+        MockGameSense {
+            bitmap_frames: Arc::default(),
+        },
+        cfg.clone(),
+    );
+    let t0 = Utc::now();
+    for i in 0..3 {
+        scheduler.step_once(t0 + Duration::seconds(i));
+    }
+    let load = scheduler.history_samples(MetricType::CpuLoad, None);
+    assert_eq!(load, vec![30.0, 30.0, 30.0]);
+
+    cfg.temperature_unit = TemperatureUnit::Fahrenheit;
+    scheduler.update_config(cfg);
+    scheduler.step_once(t0 + Duration::seconds(3));
+    let temp = scheduler.history_samples(MetricType::CpuTemp, None);
+    assert_eq!(temp, vec![122.0]);
+}
+
+#[test]
 fn gamesense_client_honors_reconnect_backoff() {
     use rusty_engine_core::gamesense::GameSenseClient;
     use std::sync::atomic::{AtomicUsize, Ordering};

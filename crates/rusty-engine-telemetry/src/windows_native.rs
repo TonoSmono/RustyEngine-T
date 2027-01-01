@@ -23,9 +23,60 @@ pub fn read_laptop_battery_percent() -> Option<f32> {
     None
 }
 
-/// Reads temperature (°C) from PhysicalDrive0 (NVMe / SATA) via Windows `StorageDeviceTemperatureProperty`.
+/// Finds the physical disk behind a drive letter such as `C:`.
 #[cfg(windows)]
-pub fn read_primary_drive_temp_c() -> Option<f32> {
+pub fn physical_drive_number(drive: &str) -> Option<u32> {
+    use windows::Win32::Foundation::CloseHandle;
+    use windows::Win32::Storage::FileSystem::{
+        CreateFileW, FILE_ATTRIBUTE_NORMAL, FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING,
+    };
+    use windows::Win32::System::IO::DeviceIoControl;
+    use windows::Win32::System::Ioctl::{IOCTL_STORAGE_GET_DEVICE_NUMBER, STORAGE_DEVICE_NUMBER};
+    use windows::core::PCWSTR;
+
+    let path: Vec<u16> = format!(r"\\.\{drive}")
+        .encode_utf16()
+        .chain(Some(0))
+        .collect();
+    let mut number = STORAGE_DEVICE_NUMBER::default();
+    let mut returned = 0u32;
+    // SAFETY: `path` is NUL-terminated, the output buffer has the size that is passed, and the
+    // handle is closed right after the query.
+    unsafe {
+        let handle = CreateFileW(
+            PCWSTR(path.as_ptr()),
+            0, // metadata query, no elevation needed
+            FILE_SHARE_READ | FILE_SHARE_WRITE,
+            None,
+            OPEN_EXISTING,
+            FILE_ATTRIBUTE_NORMAL,
+            None,
+        )
+        .ok()?;
+        let ok = DeviceIoControl(
+            handle,
+            IOCTL_STORAGE_GET_DEVICE_NUMBER,
+            None,
+            0,
+            Some((&raw mut number).cast()),
+            std::mem::size_of::<STORAGE_DEVICE_NUMBER>() as u32,
+            Some(&mut returned),
+            None,
+        )
+        .is_ok();
+        let _ = CloseHandle(handle);
+        ok.then_some(number.DeviceNumber)
+    }
+}
+
+#[cfg(not(windows))]
+pub fn physical_drive_number(_drive: &str) -> Option<u32> {
+    None
+}
+
+/// Reads the temperature (°C) of a physical NVMe / SATA disk via Windows `StorageDeviceTemperatureProperty`.
+#[cfg(windows)]
+pub fn read_drive_temp_c(disk_number: u32) -> Option<f32> {
     use windows::Win32::Foundation::{CloseHandle, INVALID_HANDLE_VALUE};
     use windows::Win32::Storage::FileSystem::{
         CreateFileW, FILE_ATTRIBUTE_NORMAL, FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING,
@@ -37,7 +88,9 @@ pub fn read_primary_drive_temp_c() -> Option<f32> {
     };
     use windows::core::PCWSTR;
 
-    let path: Vec<u16> = "\\\\.\\PhysicalDrive0\0".encode_utf16().collect();
+    let path: Vec<u16> = format!("\\\\.\\PhysicalDrive{disk_number}\0")
+        .encode_utf16()
+        .collect();
     unsafe {
         let Ok(handle) = CreateFileW(
             PCWSTR(path.as_ptr()),
@@ -97,7 +150,7 @@ pub fn read_primary_drive_temp_c() -> Option<f32> {
 }
 
 #[cfg(not(windows))]
-pub fn read_primary_drive_temp_c() -> Option<f32> {
+pub fn read_drive_temp_c(_disk_number: u32) -> Option<f32> {
     None
 }
 
@@ -162,9 +215,10 @@ pub fn read_cpu_brand() -> Option<String> {
     None
 }
 
-/// Reads average CPU clock frequency (MHz) via `CallNtPowerInformation(ProcessorInformation)` without PDH.
+/// Reads the average base clock (MHz) via `CallNtPowerInformation(ProcessorInformation)`.
+/// `CurrentMhz` is no live clock: current Windows versions report the base clock there too.
 #[cfg(windows)]
-pub fn read_cpu_avg_frequency_mhz() -> Option<f32> {
+pub fn read_cpu_base_frequency_mhz() -> Option<f32> {
     use windows::Win32::System::Power::{
         CallNtPowerInformation, PROCESSOR_POWER_INFORMATION, ProcessorInformation,
     };
@@ -190,11 +244,7 @@ pub fn read_cpu_avg_frequency_mhz() -> Option<f32> {
     let mut sum = 0.0f32;
     let mut count = 0u32;
     for info in &infos {
-        let mhz = if info.CurrentMhz > 100 {
-            info.CurrentMhz
-        } else {
-            info.MaxMhz
-        };
+        let mhz = info.MaxMhz;
         if mhz > 100 {
             sum += mhz as f32;
             count += 1;
@@ -208,6 +258,6 @@ pub fn read_cpu_avg_frequency_mhz() -> Option<f32> {
 }
 
 #[cfg(not(windows))]
-pub fn read_cpu_avg_frequency_mhz() -> Option<f32> {
+pub fn read_cpu_base_frequency_mhz() -> Option<f32> {
     None
 }
