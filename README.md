@@ -127,6 +127,11 @@ powershell -ExecutionPolicy Bypass -File scripts/package.ps1
 
 The final C#/.NET 10 version (`SteelSeriesEngine.ResourceMonitor`) is archived on the `legacy-dotnet` branch and tagged as `v1.1.0-dotnet`.
 
+## Contributors
+
+- [mmadej20](https://github.com/mmadej20) — author and maintainer
+- [TonoSmono](https://github.com/TonoSmono) — Intel CPU and GPU sensors, presets, undo, German and Czech, editor and OLED fixes
+
 ## License
 
 MIT License — see [LICENSE.txt](LICENSE.txt) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
