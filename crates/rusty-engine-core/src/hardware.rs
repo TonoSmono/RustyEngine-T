@@ -328,10 +328,7 @@ impl MetricFormatter {
     }
 
     fn to_unit(temp_c: f64, unit: TemperatureUnit) -> f64 {
-        match unit {
-            TemperatureUnit::Celsius => temp_c,
-            TemperatureUnit::Fahrenheit => temp_c * 9.0 / 5.0 + 32.0,
-        }
+        unit.from_celsius(temp_c)
     }
 
     fn format_percent(value: Option<f32>, decimals: usize) -> FormattedMetric {

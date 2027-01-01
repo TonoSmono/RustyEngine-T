@@ -43,35 +43,43 @@ RestartApplications=no
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
+Name: "german"; MessagesFile: "compiler:Languages\German.isl"
 Name: "polish"; MessagesFile: "compiler:Languages\Polish.isl"
 Name: "ukrainian"; MessagesFile: "compiler:Languages\Ukrainian.isl"
 
 [CustomMessages]
 english.GroupAutostart=Windows Startup:
+german.GroupAutostart=Windows-Autostart:
 polish.GroupAutostart=Autostart systemu Windows:
 ukrainian.GroupAutostart=Автозапуск Windows:
 
 english.TaskAutostartGroup=Start RustyEngine automatically with Windows (minimized to tray)
+german.TaskAutostartGroup=RustyEngine automatisch mit Windows starten (minimiert im Infobereich)
 polish.TaskAutostartGroup=Uruchamiaj RustyEngine automatycznie z Windows (w zasobniku)
 ukrainian.TaskAutostartGroup=Запускати RustyEngine автоматично з Windows (у треї)
 
 english.TaskAutostart=Standard user (HKCU Run)
+german.TaskAutostart=Normaler Benutzer (HKCU Run)
 polish.TaskAutostart=Zwykły użytkownik (HKCU Run)
 ukrainian.TaskAutostart=Звичайний користувач (HKCU Run)
 
 english.TaskAutostartAdmin=As Administrator via Task Scheduler (no UAC prompt, full CPU sensors)
+german.TaskAutostartAdmin=Als Administrator über die Aufgabenplanung (ohne UAC-Abfrage, alle CPU-Sensoren)
 polish.TaskAutostartAdmin=Jako Administrator przez Harmonogram Zadań (bez UAC, pełne sensory CPU)
 ukrainian.TaskAutostartAdmin=Як Адміністратор через Планувальник завдань (без UAC, повні сенсори CPU)
 
 english.TaskPawnIo=Install PawnIO driver (optional — enables CPU temperature & power sensors)
+german.TaskPawnIo=PawnIO-Treiber installieren (optional — für Temperatur und Leistungsaufnahme der CPU)
 polish.TaskPawnIo=Zainstaluj sterownik PawnIO (opcjonalnie — temperatura i moc CPU)
 ukrainian.TaskPawnIo=Встановити драйвер PawnIO (необов'язково — температура й потужність CPU)
 
 english.TaskDesktopIcon=Create a desktop shortcut
+german.TaskDesktopIcon=Desktopverknüpfung erstellen
 polish.TaskDesktopIcon=Utwórz skrót na pulpicie
 ukrainian.TaskDesktopIcon=Створити ярлик на робочому столі
 
 english.LaunchAfterInstall=Launch RustyEngine now
+german.LaunchAfterInstall=RustyEngine jetzt starten
 polish.LaunchAfterInstall=Uruchom RustyEngine teraz
 ukrainian.LaunchAfterInstall=Запустити RustyEngine зараз
 

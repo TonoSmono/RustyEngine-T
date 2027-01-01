@@ -1597,24 +1597,26 @@ impl RustyEditorApp {
                 Localizer::get("Alerts_Enable"),
             )
             .changed();
-        *dirty |= ui
-            .add(
-                egui::Slider::new(
-                    &mut cfg.temperature_alert.cpu_temp_threshold_c,
-                    40.0..=115.0,
+        let unit = cfg.temperature_unit;
+        let alert = &mut cfg.temperature_alert;
+        for (threshold_c, label) in [
+            (&mut alert.cpu_temp_threshold_c, "Alerts_CpuThreshold"),
+            (&mut alert.gpu_temp_threshold_c, "Alerts_GpuThreshold"),
+        ] {
+            let mut shown = unit.from_celsius(*threshold_c);
+            let range = unit.from_celsius(40.0)..=unit.from_celsius(115.0);
+            if ui
+                .add(
+                    egui::Slider::new(&mut shown, range)
+                        .step_by(1.0)
+                        .text(Localizer::format(label, &[unit.symbol()])),
                 )
-                .text(Localizer::get("Alerts_CpuThreshold")),
-            )
-            .changed();
-        *dirty |= ui
-            .add(
-                egui::Slider::new(
-                    &mut cfg.temperature_alert.gpu_temp_threshold_c,
-                    40.0..=115.0,
-                )
-                .text(Localizer::get("Alerts_GpuThreshold")),
-            )
-            .changed();
+                .changed()
+            {
+                *threshold_c = unit.to_celsius(shown);
+                *dirty = true;
+            }
+        }
         *dirty |= ui
             .checkbox(
                 &mut cfg.temperature_alert.flash_invert,
@@ -1628,12 +1630,12 @@ impl RustyEditorApp {
             )
             .changed();
 
-        let cpu_str = cpu_temp_c
-            .map(|t| format!("{t:.1}°C"))
-            .unwrap_or_else(|| "--".to_string());
-        let gpu_str = gpu_temp_c
-            .map(|t| format!("{t:.1}°C"))
-            .unwrap_or_else(|| "--".to_string());
+        let show = |temp_c: Option<f32>| {
+            temp_c
+                .map(|t| format!("{:.1}{}", unit.from_celsius(f64::from(t)), unit.symbol()))
+                .unwrap_or_else(|| "--".to_string())
+        };
+        let (cpu_str, gpu_str) = (show(cpu_temp_c), show(gpu_temp_c));
         ui.label(format!("CPU: {cpu_str} | GPU: {gpu_str}"));
 
         if ui.button(Localizer::get("Alerts_Test")).clicked() {
@@ -1706,7 +1708,7 @@ impl RustyEditorApp {
         dirty: &mut bool,
     ) {
         let active_lang = AppLanguage::resolve(cfg.language.as_deref());
-        egui::ComboBox::from_label("Language / Język / Мова")
+        egui::ComboBox::from_label("Language / Sprache / Język / Мова")
             .selected_text(active_lang.native_name())
             .show_ui(ui, |ui| {
                 for lang in AppLanguage::ALL {
@@ -2199,6 +2201,19 @@ mod tests {
         assert_eq!(h.app.pinned_screen, Some(id));
         h.click(&Localizer::get("Tab_Settings"));
         assert_eq!(h.app.pinned_screen, None);
+    }
+
+    #[test]
+    fn alert_thresholds_follow_the_temperature_unit() {
+        let mut h = Harness::new();
+        h.app.cfg.temperature_unit = TemperatureUnit::Fahrenheit;
+        h.app.cfg.temperature_alert.cpu_temp_threshold_c = 90.0;
+        h.app.snapshot.cpu_temp_c = Some(50.0);
+        h.click(&Localizer::get("Tab_Alerts"));
+        h.find(&Localizer::format("Alerts_CpuThreshold", &["°F"]));
+        h.find("194");
+        h.find("CPU: 122.0°F | GPU: --");
+        assert_eq!(h.app.cfg.temperature_alert.cpu_temp_threshold_c, 90.0);
     }
 
     #[test]

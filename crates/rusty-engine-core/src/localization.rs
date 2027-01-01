@@ -7,16 +7,18 @@ use serde::{Deserialize, Serialize};
 #[serde(rename_all = "lowercase")]
 pub enum AppLanguage {
     En,
+    De,
     Pl,
     Uk,
 }
 
 impl AppLanguage {
-    pub const ALL: [AppLanguage; 3] = [AppLanguage::En, AppLanguage::Pl, AppLanguage::Uk];
+    pub const ALL: [AppLanguage; 4] = [Self::En, Self::De, Self::Pl, Self::Uk];
 
     pub fn code(self) -> &'static str {
         match self {
             Self::En => "en",
+            Self::De => "de",
             Self::Pl => "pl",
             Self::Uk => "uk",
         }
@@ -25,6 +27,7 @@ impl AppLanguage {
     pub fn native_name(self) -> &'static str {
         match self {
             Self::En => "English",
+            Self::De => "Deutsch",
             Self::Pl => "Polski",
             Self::Uk => "Українська",
         }
@@ -35,6 +38,7 @@ impl AppLanguage {
         let prefix = raw.split(['-', '_']).next().unwrap_or("");
         match prefix {
             "en" => Some(Self::En),
+            "de" => Some(Self::De),
             "pl" => Some(Self::Pl),
             "uk" | "ua" => Some(Self::Uk),
             _ => None,
@@ -79,6 +83,9 @@ impl AppLanguage {
 static EN_MAP: LazyLock<HashMap<String, String>> = LazyLock::new(|| {
     serde_json::from_str(include_str!("../locales/en.json")).expect("valid en.json")
 });
+static DE_MAP: LazyLock<HashMap<String, String>> = LazyLock::new(|| {
+    serde_json::from_str(include_str!("../locales/de.json")).expect("valid de.json")
+});
 static PL_MAP: LazyLock<HashMap<String, String>> = LazyLock::new(|| {
     serde_json::from_str(include_str!("../locales/pl.json")).expect("valid pl.json")
 });
@@ -109,6 +116,7 @@ impl Localizer {
     pub fn map_for(lang: AppLanguage) -> &'static HashMap<String, String> {
         match lang {
             AppLanguage::En => &EN_MAP,
+            AppLanguage::De => &DE_MAP,
             AppLanguage::Pl => &PL_MAP,
             AppLanguage::Uk => &UK_MAP,
         }

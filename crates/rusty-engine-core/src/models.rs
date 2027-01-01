@@ -4,7 +4,7 @@ use chrono::{DateTime, Local};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::localization::{Localizer, ScreenNames};
+use crate::localization::{AppLanguage, Localizer, ScreenNames};
 use crate::peripherals::{PeripheralKind, PeripheralState};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
@@ -105,6 +105,29 @@ pub enum TemperatureUnit {
     #[default]
     Celsius,
     Fahrenheit,
+}
+
+impl TemperatureUnit {
+    pub fn symbol(self) -> &'static str {
+        match self {
+            Self::Celsius => "°C",
+            Self::Fahrenheit => "°F",
+        }
+    }
+
+    pub fn from_celsius(self, celsius: f64) -> f64 {
+        match self {
+            Self::Celsius => celsius,
+            Self::Fahrenheit => celsius * 9.0 / 5.0 + 32.0,
+        }
+    }
+
+    pub fn to_celsius(self, value: f64) -> f64 {
+        match self {
+            Self::Celsius => value,
+            Self::Fahrenheit => (value - 32.0) * 5.0 / 9.0,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
@@ -968,6 +991,20 @@ pub enum AlertKind {
     Test,
 }
 
+impl AlertKind {
+    /// Heading of the alert screen in the language of the app.
+    pub fn title(self) -> String {
+        self.title_in(Localizer::current_language())
+    }
+
+    pub fn title_in(self, lang: AppLanguage) -> String {
+        match self {
+            Self::None => String::new(),
+            _ => Localizer::get_in(&format!("Oled_Alert{self:?}"), lang),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Default)]
 pub struct AlertStatus {
     pub is_active: bool,
@@ -1133,7 +1170,7 @@ impl HardwareSnapshot {
             let gpu = self.gpu_temp_c.unwrap_or(0.0);
             return AlertStatus {
                 is_active: true,
-                title: "TEMP ALERT!".to_string(),
+                title: AlertKind::CpuAndGpu.title(),
                 detail: format!("CPU {cpu:.0}C  GPU {gpu:.0}C"),
                 current_temp_c: f64::from(cpu.max(gpu)),
                 threshold_c: cfg.cpu_temp_threshold_c.min(cfg.gpu_temp_threshold_c),
@@ -1145,7 +1182,7 @@ impl HardwareSnapshot {
             let cpu = self.cpu_temp_c.unwrap_or(0.0);
             return AlertStatus {
                 is_active: true,
-                title: "CPU HOT!".to_string(),
+                title: AlertKind::Cpu.title(),
                 detail: format!("CPU {cpu:.0}C (>{:.0}C)", cfg.cpu_temp_threshold_c),
                 current_temp_c: f64::from(cpu),
                 threshold_c: cfg.cpu_temp_threshold_c,
@@ -1157,7 +1194,7 @@ impl HardwareSnapshot {
             let gpu = self.gpu_temp_c.unwrap_or(0.0);
             return AlertStatus {
                 is_active: true,
-                title: "GPU HOT!".to_string(),
+                title: AlertKind::Gpu.title(),
                 detail: format!("GPU {gpu:.0}C (>{:.0}C)", cfg.gpu_temp_threshold_c),
                 current_temp_c: f64::from(gpu),
                 threshold_c: cfg.gpu_temp_threshold_c,
@@ -1188,7 +1225,7 @@ impl HardwareSnapshot {
         if let Some((dev, pct, thr)) = lowest {
             return AlertStatus {
                 is_active: true,
-                title: "LOW BATTERY!".to_string(),
+                title: AlertKind::LowBattery.title(),
                 detail: format!("{} {pct}% (<={thr}%)", dev.kind.short_label()),
                 current_temp_c: f64::from(pct),
                 threshold_c: f64::from(thr),

@@ -33,7 +33,7 @@ A lightweight, **100% native Rust** Windows desktop application (formerly `Steel
   - 6 crisp 1-bit bitmap layouts (`Two Lines`, `Three Lines`, `2×2 Grid`, `Progress Bars`, `Sparkline`, `Hero / Clock`), 1:1 live preview, OLED Pixel Shift anti-burn-in, temperature alerts, and dedicated peripheral battery / mouse DPI metrics & 7×7 pixel icons.
 - **Native Autostart (Standard or Elevated Administrator)**
   - Supports both standard per-user autostart (`HKCU\...\Run`) and **native Elevated Autostart via Windows Task Scheduler** (`ONLOGON`, `HighestAvailable`, `InteractiveToken`, no 72-hour timeout, works on battery).
-- **Multi-Language Interface**: English (default), Polish (`Polski`), and Ukrainian (`Українська`), switchable live without restarting.
+- **Multi-Language Interface**: English (default), German (`Deutsch`), Polish (`Polski`), and Ukrainian (`Українська`), switchable live without restarting.
 - **Seamless Migration from v1.x**: Automatically migrates `%AppData%\SteelSeriesEngine.ResourceMonitor\config.json` to `%AppData%\RustyEngine\config.json` (schema v3) and cleans up legacy startup registry entries.
 
 ## Autostart & Administrator Elevation
@@ -65,7 +65,7 @@ RustyEngine.exe --remove-elevated-task
 
 Download the latest release from the [Releases](https://github.com/mmadej20/RustyEngine/releases) page:
 
-- **`RustyEngine-<version>-win-x64-setup.exe`** — Native Windows installer (Inno Setup 6, English / Polish / Ukrainian UI, per-user or per-machine install, Standard or Administrator Task Scheduler autostart, and optional official `PawnIO_setup.exe` installation).
+- **`RustyEngine-<version>-win-x64-setup.exe`** — Native Windows installer (Inno Setup 6, English / German / Polish / Ukrainian UI, per-user or per-machine install, Standard or Administrator Task Scheduler autostart, and optional official `PawnIO_setup.exe` installation).
 - **`RustyEngine-<version>-win-x64-portable.zip`** — Standalone portable archive (no installation required).
 - **`SHA256SUMS.txt`** — SHA-256 checksums for release verification.
 

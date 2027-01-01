@@ -1,4 +1,5 @@
 use crate::hardware::{MetricFormatter, MetricHistoryStore};
+use crate::localization::AppLanguage;
 use crate::models::{
     AlertKind, AlertStatus, AppConfig, HardwareSnapshot, LayoutTemplate, MetricCatalog, MetricType,
     OledDeviceSpec, PixelIconType, ScreenConfig, SparklineStyle, TemperatureUnit,
@@ -353,6 +354,57 @@ impl PixelFont5x7 {
             'x' => [0x00, 0x00, 0x11, 0x0A, 0x04, 0x0A, 0x11],
             'y' => [0x00, 0x00, 0x11, 0x11, 0x0F, 0x01, 0x0E],
             'z' => [0x00, 0x00, 0x1F, 0x02, 0x04, 0x08, 0x1F],
+            'Ä' => [0x0A, 0x00, 0x0E, 0x11, 0x1F, 0x11, 0x11],
+            'Ö' | 'ö' => [0x0A, 0x00, 0x0E, 0x11, 0x11, 0x11, 0x0E],
+            'Ü' => [0x0A, 0x00, 0x11, 0x11, 0x11, 0x11, 0x0E],
+            'ä' => [0x0A, 0x00, 0x0E, 0x01, 0x0F, 0x11, 0x0F],
+            'ü' => [0x0A, 0x00, 0x11, 0x11, 0x11, 0x13, 0x0D],
+            'ß' => [0x0C, 0x12, 0x12, 0x16, 0x11, 0x11, 0x16],
+            'Б' => [0x1F, 0x10, 0x10, 0x1E, 0x11, 0x11, 0x1E],
+            'Г' => [0x1F, 0x10, 0x10, 0x10, 0x10, 0x10, 0x10],
+            'Ґ' => [0x01, 0x1F, 0x10, 0x10, 0x10, 0x10, 0x10],
+            'Д' => [0x06, 0x0A, 0x0A, 0x0A, 0x0A, 0x1F, 0x11],
+            'Ж' => [0x15, 0x15, 0x0E, 0x04, 0x0E, 0x15, 0x15],
+            'З' => [0x0E, 0x11, 0x01, 0x06, 0x01, 0x11, 0x0E],
+            'И' => [0x11, 0x11, 0x13, 0x15, 0x19, 0x11, 0x11],
+            'Й' | 'й' => [0x0A, 0x04, 0x11, 0x13, 0x15, 0x19, 0x11],
+            'Л' => [0x07, 0x09, 0x09, 0x09, 0x09, 0x09, 0x11],
+            'П' => [0x1F, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11],
+            'У' => [0x11, 0x11, 0x11, 0x0F, 0x01, 0x11, 0x0E],
+            'Ф' => [0x04, 0x0E, 0x15, 0x15, 0x15, 0x0E, 0x04],
+            'Ц' => [0x12, 0x12, 0x12, 0x12, 0x12, 0x1F, 0x01],
+            'Ч' => [0x11, 0x11, 0x11, 0x0F, 0x01, 0x01, 0x01],
+            'Ш' => [0x15, 0x15, 0x15, 0x15, 0x15, 0x15, 0x1F],
+            'Щ' => [0x15, 0x15, 0x15, 0x15, 0x15, 0x1F, 0x01],
+            'Ь' => [0x10, 0x10, 0x10, 0x1E, 0x11, 0x11, 0x1E],
+            'Ю' => [0x12, 0x15, 0x15, 0x1D, 0x15, 0x15, 0x12],
+            'Я' => [0x0F, 0x11, 0x11, 0x0F, 0x05, 0x09, 0x11],
+            'Є' => [0x0E, 0x11, 0x10, 0x1C, 0x10, 0x11, 0x0E],
+            'Ї' => [0x0A, 0x00, 0x0E, 0x04, 0x04, 0x04, 0x0E],
+            'б' => [0x03, 0x0C, 0x10, 0x1E, 0x11, 0x11, 0x0E],
+            'в' => [0x00, 0x00, 0x1E, 0x11, 0x1E, 0x11, 0x1E],
+            'г' => [0x00, 0x00, 0x1F, 0x10, 0x10, 0x10, 0x10],
+            'ґ' => [0x00, 0x01, 0x1F, 0x10, 0x10, 0x10, 0x10],
+            'д' => [0x00, 0x00, 0x06, 0x0A, 0x0A, 0x1F, 0x11],
+            'ж' => [0x00, 0x00, 0x15, 0x15, 0x0E, 0x15, 0x15],
+            'з' => [0x00, 0x00, 0x1E, 0x01, 0x06, 0x01, 0x1E],
+            'и' => [0x00, 0x00, 0x11, 0x13, 0x15, 0x19, 0x11],
+            'к' => [0x00, 0x00, 0x12, 0x14, 0x18, 0x14, 0x12],
+            'л' => [0x00, 0x00, 0x07, 0x09, 0x09, 0x09, 0x11],
+            'м' => [0x00, 0x00, 0x11, 0x1B, 0x15, 0x11, 0x11],
+            'н' => [0x00, 0x00, 0x11, 0x11, 0x1F, 0x11, 0x11],
+            'п' => [0x00, 0x00, 0x1F, 0x11, 0x11, 0x11, 0x11],
+            'т' => [0x00, 0x00, 0x1F, 0x04, 0x04, 0x04, 0x04],
+            'ф' => [0x00, 0x00, 0x0E, 0x15, 0x15, 0x0E, 0x04],
+            'ц' => [0x00, 0x00, 0x12, 0x12, 0x12, 0x1F, 0x01],
+            'ч' => [0x00, 0x00, 0x11, 0x11, 0x0F, 0x01, 0x01],
+            'ш' => [0x00, 0x00, 0x15, 0x15, 0x15, 0x15, 0x1F],
+            'щ' => [0x00, 0x00, 0x15, 0x15, 0x15, 0x1F, 0x01],
+            'ь' => [0x00, 0x00, 0x10, 0x10, 0x1E, 0x11, 0x1E],
+            'ю' => [0x00, 0x00, 0x12, 0x15, 0x1D, 0x15, 0x12],
+            'я' => [0x00, 0x00, 0x0F, 0x11, 0x0F, 0x09, 0x11],
+            'є' => [0x00, 0x00, 0x0E, 0x10, 0x1C, 0x10, 0x0E],
+            'ї' => [0x0A, 0x00, 0x0C, 0x04, 0x04, 0x04, 0x0E],
             _ => [0x0E, 0x11, 0x01, 0x02, 0x04, 0x00, 0x04],
         }
     }
@@ -433,6 +485,30 @@ impl PixelFont5x7 {
             'Ś' => 'S',
             'ź' | 'ż' => 'z',
             'Ź' | 'Ż' => 'Z',
+            'ẞ' => 'ß',
+            '’' | 'ʼ' => '\'',
+            '–' | '—' => '-',
+            // Cyrillic letters that look like Latin ones
+            'А' => 'A',
+            'В' => 'B',
+            'Е' => 'E',
+            'І' => 'I',
+            'К' => 'K',
+            'М' => 'M',
+            'Н' => 'H',
+            'О' => 'O',
+            'Р' => 'P',
+            'С' => 'C',
+            'Т' => 'T',
+            'Х' => 'X',
+            'а' => 'a',
+            'е' => 'e',
+            'і' => 'i',
+            'о' => 'o',
+            'р' => 'p',
+            'с' => 'c',
+            'у' => 'y',
+            'х' => 'x',
             _ => c,
         }
     }
@@ -582,7 +658,14 @@ impl OledRenderer {
         alert: &AlertStatus,
     ) -> (String, String) {
         if alert.is_active && config.temperature_alert.override_active_screen {
-            return (alert.title.clone(), alert.detail.clone());
+            // SteelSeries GG draws this text itself, and its font may lack Cyrillic letters.
+            let title = if alert.title.chars().any(|c| c > '\u{24F}') {
+                alert.kind.title_in(AppLanguage::En)
+            } else {
+                alert.title.clone()
+            };
+            let detail = Self::format_alert_detail(alert, config.temperature_unit);
+            return (title, detail);
         }
 
         let format_slot = |idx: usize| -> String {
@@ -647,23 +730,28 @@ impl OledRenderer {
         if alert.kind == AlertKind::LowBattery {
             return alert.detail.clone();
         }
-        if unit == TemperatureUnit::Fahrenheit {
-            let temp_f = alert.current_temp_c * 9.0 / 5.0 + 32.0;
-            let thr_f = alert.threshold_c * 9.0 / 5.0 + 32.0;
-            return format!("{temp_f:.0}°F (>{thr_f:.0}°F)");
-        }
 
-        // Only replace 'C' directly preceded by a digit (so "CPU" stays "CPU").
+        // Temperatures in the detail text are written like "92C".
         let mut out = String::with_capacity(alert.detail.len() + 4);
-        let mut prev_digit = false;
+        let mut digits = String::new();
         for ch in alert.detail.chars() {
-            if ch == 'C' && prev_digit {
-                out.push_str("°C");
-            } else {
-                out.push(ch);
+            if ch.is_ascii_digit() {
+                digits.push(ch);
+                continue;
             }
-            prev_digit = ch.is_ascii_digit();
+            match digits.parse::<f64>() {
+                Ok(celsius) if ch == 'C' => {
+                    let value = unit.from_celsius(celsius);
+                    out.push_str(&format!("{value:.0}{}", unit.symbol()));
+                }
+                _ => {
+                    out.push_str(&digits);
+                    out.push(ch);
+                }
+            }
+            digits.clear();
         }
+        out.push_str(&digits);
         out
     }
 
@@ -1106,6 +1194,41 @@ impl OledRenderer {
             PixelFont5x7::draw_text_centered(canvas, w / 2, footer_y, &footer_text, 1);
         } else if has_label {
             PixelFont5x7::draw_text_centered(canvas, w / 2, footer_y, &label, 1);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn font_covers_all_interface_languages() {
+        let unknown = PixelFont5x7::glyph('\u{2603}');
+        let letters = "ÄÖÜäöüßẞĄĆĘŁŃÓŚŹŻąćęłńóśźż\
+                       АБВГҐДЕЄЖЗИІЇЙКЛМНОПРСТУФХЦЧШЩЬЮЯ\
+                       абвгґдеєжзиіїйклмнопрстуфхцчшщьюя’–—";
+        for c in letters.chars() {
+            assert_ne!(PixelFont5x7::glyph(c), unknown, "no glyph for {c}");
+        }
+    }
+
+    #[test]
+    fn alert_titles_fit_between_the_icons_in_every_language() {
+        let kinds = [
+            AlertKind::Cpu,
+            AlertKind::Gpu,
+            AlertKind::CpuAndGpu,
+            AlertKind::LowBattery,
+            AlertKind::Test,
+        ];
+        for lang in AppLanguage::ALL {
+            for kind in kinds {
+                let title = kind.title_in(lang);
+                assert!(!title.starts_with("Oled_"), "{title}");
+                let width = PixelFont5x7::measure_width(&title, 1, 1);
+                assert!(width <= 128 - 2 * 14, "{title} is {width} px wide");
+            }
         }
     }
 }

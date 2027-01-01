@@ -9,7 +9,7 @@ RustyEngine is designed from the ground up as a **minimal-RAM, zero-runtime-over
 ```text
 crates/
 ├── rusty-engine-core/         # Pure platform-independent domain models, config v2->v3 migration,
-│                              # localization (en/pl/uk), 1-bit OLED canvas/font/icons/layouts,
+│                              # localization (en/de/pl/uk), 1-bit OLED canvas/font/icons/layouts,
 │                              # GameSense HTTP client (RUSTY_ENGINE), screen scheduler
 ├── rusty-engine-peripherals/  # Extensible wireless peripheral engine: native Win32 HID transport,
 │                              # persistent anti-sleep cache, Tier 0/1/2 protocol drivers

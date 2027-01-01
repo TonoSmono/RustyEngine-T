@@ -18,18 +18,32 @@ use rusty_engine_core::rendering::{OledRenderer, PixelCanvas};
 use rusty_engine_core::scheduler::{ScreenSchedulerService, SnapshotProvider};
 
 #[test]
-fn locales_have_full_key_parity_across_en_pl_uk() {
+fn locales_have_the_same_keys_and_placeholders() {
+    let placeholders = |text: &str| -> Vec<String> {
+        let mut found: Vec<String> = (0..10)
+            .map(|i| format!("{{{i}}}"))
+            .filter(|p| text.contains(p.as_str()))
+            .collect();
+        found.sort();
+        found
+    };
     let en = Localizer::map_for(AppLanguage::En);
-    let pl = Localizer::map_for(AppLanguage::Pl);
-    let uk = Localizer::map_for(AppLanguage::Uk);
-
     assert!(en.len() >= 230);
-    assert_eq!(en.len(), pl.len(), "PL locale has extra or missing keys");
-    assert_eq!(en.len(), uk.len(), "UK locale has extra or missing keys");
-    for key in en.keys() {
-        assert!(pl.contains_key(key), "Missing PL key: {key}");
-        assert!(uk.contains_key(key), "Missing UK key: {key}");
+    for lang in AppLanguage::ALL {
+        let map = Localizer::map_for(lang);
+        assert_eq!(en.len(), map.len(), "{lang:?} has extra or missing keys");
+        for (key, text) in en {
+            let translated = map
+                .get(key)
+                .unwrap_or_else(|| panic!("Missing {lang:?} key: {key}"));
+            assert_eq!(
+                placeholders(text),
+                placeholders(translated),
+                "{lang:?} {key}"
+            );
+        }
     }
+    assert_eq!(AppLanguage::parse_opt(Some("de-AT")), Some(AppLanguage::De));
 }
 
 #[test]
@@ -265,6 +279,10 @@ fn oled_renderer_draws_all_six_layouts_and_alert_screen() {
     assert_eq!(
         OledRenderer::format_alert_detail(&hot_alert, TemperatureUnit::Celsius),
         "CPU 92°C (>85°C)"
+    );
+    assert_eq!(
+        OledRenderer::format_alert_detail(&hot_alert, TemperatureUnit::Fahrenheit),
+        "CPU 198°F (>185°F)"
     );
 }
 
@@ -509,7 +527,7 @@ fn editor_gui_has_no_hardcoded_visible_labels() {
     let src = include_str!("../../rusty-engine-app/src/gui.rs");
     let allowed = [
         "GPU",
-        "Language / Język / Мова",
+        "Language / Sprache / Język / Мова",
         "X",
         "RustyEngine",
         "⏭",

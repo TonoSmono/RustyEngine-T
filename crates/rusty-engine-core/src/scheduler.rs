@@ -264,7 +264,7 @@ impl<P: SnapshotProvider, G: GameSenseClientApi> ScreenSchedulerService<P, G> {
             let thr = cfg.temperature_alert.cpu_temp_threshold_c;
             AlertStatus {
                 is_active: true,
-                title: "TEST ALERT!".to_string(),
+                title: AlertKind::Test.title(),
                 detail: format!("CPU {:.0}C (>{thr:.0}C)", thr + 5.0),
                 current_temp_c: thr + 5.0,
                 threshold_c: thr,
