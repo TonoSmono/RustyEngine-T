@@ -6,6 +6,7 @@ use uuid::Uuid;
 
 use crate::localization::{AppLanguage, Localizer, ScreenNames};
 use crate::peripherals::{PeripheralKind, PeripheralState};
+use crate::presets::Preset;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
 pub enum MetricType {
@@ -660,6 +661,12 @@ pub struct AppConfig {
     pub updater: UpdaterConfig,
     #[serde(default, deserialize_with = "deserialize_null_default")]
     pub screens: Vec<ScreenConfig>,
+    /// Saved by the user, see `presets.rs`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub presets: Vec<Preset>,
+    /// Name of the preset chosen or saved last.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub active_preset: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -721,6 +728,8 @@ impl Default for AppConfig {
             pill_widget: PillWidgetConfig::default(),
             updater: UpdaterConfig::default(),
             screens: Vec::new(),
+            presets: Vec::new(),
+            active_preset: None,
         }
     }
 }
@@ -872,6 +881,9 @@ impl BatteryAlertConfig {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PeripheralsConfig {
+    /// Master switch for everything that deals with wireless devices.
+    #[serde(default = "default_true")]
+    pub enabled: bool,
     #[serde(default = "default_true")]
     pub enable_hid_24ghz: bool,
     #[serde(default = "default_true")]
@@ -895,6 +907,7 @@ pub struct PeripheralsConfig {
 impl Default for PeripheralsConfig {
     fn default() -> Self {
         Self {
+            enabled: true,
             enable_hid_24ghz: true,
             enable_bluetooth: true,
             enable_controllers: true,
@@ -1233,6 +1246,43 @@ impl HardwareSnapshot {
             };
         }
         AlertStatus::default()
+    }
+}
+
+impl MetricType {
+    /// Battery or DPI of a wireless device.
+    pub fn is_peripheral(self) -> bool {
+        matches!(
+            self,
+            Self::MouseBattery
+                | Self::HeadsetBattery
+                | Self::KeyboardBattery
+                | Self::ControllerBattery
+                | Self::PeripheralBattery
+                | Self::MouseDpi
+        )
+    }
+}
+
+impl ScreenConfig {
+    /// Whether the screen shows nothing but wireless devices.
+    pub fn is_peripherals_only(&self) -> bool {
+        let used = MetricCatalog::required_slot_count(self.layout);
+        let mut metrics = self
+            .slots
+            .iter()
+            .take(used)
+            .flat_map(|s| [s.primary_metric, s.secondary_metric])
+            .filter(|m| *m != MetricType::None)
+            .peekable();
+        metrics.peek().is_some() && metrics.all(MetricType::is_peripheral)
+    }
+}
+
+impl AppConfig {
+    /// Screens of wireless devices would only show dashes while those are turned off.
+    pub fn is_in_rotation(&self, screen: &ScreenConfig) -> bool {
+        screen.enabled && (self.peripherals.enabled || !screen.is_peripherals_only())
     }
 }
 

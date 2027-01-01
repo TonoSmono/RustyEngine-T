@@ -123,7 +123,8 @@ impl<P: SnapshotProvider, G: GameSenseClientApi> ScreenSchedulerService<P, G> {
         if let Ok(mut s) = self.state.lock() {
             // After unpinning, the rotation goes on from the pinned screen.
             if let Some(idx) = screen_id.as_deref().and_then(|id| {
-                let mut enabled = s.config.screens.iter().filter(|sc| sc.enabled);
+                let mut enabled =
+                    (s.config.screens.iter()).filter(|sc| s.config.is_in_rotation(sc));
                 enabled.position(|sc| sc.id == id)
             }) {
                 s.current_screen_index = idx;
@@ -136,7 +137,9 @@ impl<P: SnapshotProvider, G: GameSenseClientApi> ScreenSchedulerService<P, G> {
     pub fn next_screen(&self) {
         if let Ok(mut s) = self.state.lock() {
             s.pinned_screen_id = None;
-            let count = s.config.screens.iter().filter(|sc| sc.enabled).count();
+            let count = (s.config.screens.iter())
+                .filter(|sc| s.config.is_in_rotation(sc))
+                .count();
             if count > 0 {
                 s.current_screen_index = (s.current_screen_index + 1) % count;
                 s.screen_started_utc = Utc::now();
@@ -147,7 +150,9 @@ impl<P: SnapshotProvider, G: GameSenseClientApi> ScreenSchedulerService<P, G> {
     pub fn previous_screen(&self) {
         if let Ok(mut s) = self.state.lock() {
             s.pinned_screen_id = None;
-            let count = s.config.screens.iter().filter(|sc| sc.enabled).count();
+            let count = (s.config.screens.iter())
+                .filter(|sc| s.config.is_in_rotation(sc))
+                .count();
             if count > 0 {
                 s.current_screen_index = (s.current_screen_index + count - 1) % count;
                 s.screen_started_utc = Utc::now();
@@ -204,7 +209,7 @@ impl<P: SnapshotProvider, G: GameSenseClientApi> ScreenSchedulerService<P, G> {
             let enabled: Vec<ScreenConfig> = cfg
                 .screens
                 .iter()
-                .filter(|sc| sc.enabled)
+                .filter(|sc| cfg.is_in_rotation(sc))
                 .cloned()
                 .collect();
             let enabled_count = enabled.len();

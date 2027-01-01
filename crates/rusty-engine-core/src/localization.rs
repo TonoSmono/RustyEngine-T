@@ -7,17 +7,19 @@ use serde::{Deserialize, Serialize};
 #[serde(rename_all = "lowercase")]
 pub enum AppLanguage {
     En,
+    Cs,
     De,
     Pl,
     Uk,
 }
 
 impl AppLanguage {
-    pub const ALL: [AppLanguage; 4] = [Self::En, Self::De, Self::Pl, Self::Uk];
+    pub const ALL: [AppLanguage; 5] = [Self::En, Self::Cs, Self::De, Self::Pl, Self::Uk];
 
     pub fn code(self) -> &'static str {
         match self {
             Self::En => "en",
+            Self::Cs => "cs",
             Self::De => "de",
             Self::Pl => "pl",
             Self::Uk => "uk",
@@ -27,6 +29,7 @@ impl AppLanguage {
     pub fn native_name(self) -> &'static str {
         match self {
             Self::En => "English",
+            Self::Cs => "Čeština",
             Self::De => "Deutsch",
             Self::Pl => "Polski",
             Self::Uk => "Українська",
@@ -38,6 +41,7 @@ impl AppLanguage {
         let prefix = raw.split(['-', '_']).next().unwrap_or("");
         match prefix {
             "en" => Some(Self::En),
+            "cs" | "cz" => Some(Self::Cs),
             "de" => Some(Self::De),
             "pl" => Some(Self::Pl),
             "uk" | "ua" => Some(Self::Uk),
@@ -83,6 +87,9 @@ impl AppLanguage {
 static EN_MAP: LazyLock<HashMap<String, String>> = LazyLock::new(|| {
     serde_json::from_str(include_str!("../locales/en.json")).expect("valid en.json")
 });
+static CS_MAP: LazyLock<HashMap<String, String>> = LazyLock::new(|| {
+    serde_json::from_str(include_str!("../locales/cs.json")).expect("valid cs.json")
+});
 static DE_MAP: LazyLock<HashMap<String, String>> = LazyLock::new(|| {
     serde_json::from_str(include_str!("../locales/de.json")).expect("valid de.json")
 });
@@ -116,6 +123,7 @@ impl Localizer {
     pub fn map_for(lang: AppLanguage) -> &'static HashMap<String, String> {
         match lang {
             AppLanguage::En => &EN_MAP,
+            AppLanguage::Cs => &CS_MAP,
             AppLanguage::De => &DE_MAP,
             AppLanguage::Pl => &PL_MAP,
             AppLanguage::Uk => &UK_MAP,
@@ -181,11 +189,24 @@ impl ScreenNames {
         Localizer::get_in(&Self::resource_key(key), lang)
     }
 
+    /// Names that an earlier version gave to the peripherals screen.
+    const FORMER_PERIPHERALS: [&'static str; 4] = [
+        "Peripherals Battery",
+        "Peripherie-Akkus",
+        "Bateria peryferiów",
+        "Батарея периферії",
+    ];
+
+    pub fn is_former(key: &str, name: &str) -> bool {
+        key == Self::PERIPHERALS && Self::FORMER_PERIPHERALS.contains(&name)
+    }
+
     pub fn is_built_in(key: &str, name: &str) -> bool {
         Self::ALL_KEYS.contains(&key)
-            && AppLanguage::ALL
+            && (AppLanguage::ALL
                 .iter()
                 .any(|&lang| Self::get_in(key, lang) == name)
+                || Self::is_former(key, name))
     }
 
     pub fn find_legacy_key(name: &str) -> Option<String> {

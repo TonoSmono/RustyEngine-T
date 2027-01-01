@@ -44,6 +44,7 @@ fn locales_have_the_same_keys_and_placeholders() {
         }
     }
     assert_eq!(AppLanguage::parse_opt(Some("de-AT")), Some(AppLanguage::De));
+    assert_eq!(AppLanguage::parse_opt(Some("cs-CZ")), Some(AppLanguage::Cs));
 }
 
 #[test]
@@ -383,6 +384,45 @@ fn pinned_screen_stays_until_released_and_rotation_goes_on_from_it() {
 }
 
 #[test]
+fn screens_of_wireless_devices_are_skipped_while_those_are_off() {
+    let mut cfg = ConfigPresets::create_default();
+    let count = cfg.screens.len();
+    let wireless = ConfigPresets::create_peripherals_screen();
+    assert!(wireless.is_peripherals_only());
+    assert!(!cfg.screens[0].is_peripherals_only());
+    cfg.peripherals.enabled = false;
+    let scheduler = ScreenSchedulerService::new(
+        MockProvider(Mutex::new(HardwareSnapshot::default())),
+        MockGameSense {
+            bitmap_frames: Arc::default(),
+        },
+        cfg,
+    );
+    let t0 = Utc::now();
+    for i in 0..count as i64 * 2 {
+        let frame = scheduler.step_once(t0 + Duration::seconds(i * 30));
+        assert_eq!(frame.enabled_screen_count, count - 1);
+        assert!(!frame.active_screen.unwrap().is_peripherals_only());
+    }
+}
+
+#[test]
+fn former_name_of_the_wireless_screen_still_follows_the_language() {
+    let mut cfg = ConfigPresets::create_default();
+    let screen = cfg
+        .screens
+        .iter_mut()
+        .find(|s| s.is_peripherals_only())
+        .unwrap();
+    screen.name = "Батарея периферії".to_string();
+    ConfigService::normalize(&mut cfg);
+    let screen = cfg.screens.iter().find(|s| s.is_peripherals_only());
+    let screen = screen.unwrap();
+    assert!(screen.name_key.is_some());
+    assert_eq!(screen.name, Localizer::get("ScreenName_Peripherals"));
+}
+
+#[test]
 fn history_gets_one_sample_per_tick_and_restarts_on_unit_change() {
     let snap = HardwareSnapshot {
         cpu_load_percent: Some(30.0),
@@ -527,7 +567,7 @@ fn editor_gui_has_no_hardcoded_visible_labels() {
     let src = include_str!("../../rusty-engine-app/src/gui.rs");
     let allowed = [
         "GPU",
-        "Language / Sprache / Język / Мова",
+        "Language / Jazyk / Sprache / Język / Мова",
         "X",
         "RustyEngine",
         "⏭",

@@ -262,6 +262,11 @@ fn spawn_ipc_worker(
     (tx, handle)
 }
 
+struct PresetName {
+    text: String,
+    renames_active: bool,
+}
+
 struct Toast {
     text: String,
     is_error: bool,
@@ -292,6 +297,8 @@ struct RustyEditorApp {
     /// The user is working on the selected screen, so the keyboard keeps showing it.
     editing_screen: bool,
     pinned_screen: Option<String>,
+    /// Name being typed for a preset.
+    preset_name: Option<PresetName>,
     pawnio_rx: Option<Receiver<PawnIoSetupResult>>,
     quit_daemon_on_exit: bool,
     show_release_notes: bool,
@@ -332,6 +339,7 @@ impl RustyEditorApp {
             press_id: None,
             editing_screen: false,
             pinned_screen: None,
+            preset_name: None,
             pawnio_rx: None,
             quit_daemon_on_exit: false,
             show_release_notes: false,
@@ -920,6 +928,42 @@ impl eframe::App for RustyEditorApp {
     }
 }
 
+/// Main switch of a tab: a slider with a label that can be clicked too.
+fn switch(ui: &mut egui::Ui, on: &mut bool, label: String) -> egui::Response {
+    ui.horizontal(|ui| {
+        let height = ui.spacing().interact_size.y;
+        let (rect, mut response) =
+            ui.allocate_exact_size(egui::vec2(height * 2.0, height), egui::Sense::click());
+        let text = ui.add(
+            egui::Label::new(RichText::new(label).strong())
+                .selectable(false)
+                .sense(egui::Sense::click()),
+        );
+        if response.clicked() || text.clicked() {
+            *on = !*on;
+            response.mark_changed();
+        }
+        let position = ui.ctx().animate_bool_responsive(response.id, *on);
+        let visuals = ui.style().interact_selectable(&response, *on);
+        let radius = rect.height() / 2.0;
+        let knob_x = egui::lerp((rect.left() + radius)..=(rect.right() - radius), position);
+        ui.painter().rect(
+            rect,
+            radius,
+            visuals.bg_fill,
+            visuals.fg_stroke,
+            egui::StrokeKind::Inside,
+        );
+        ui.painter().circle_filled(
+            egui::pos2(knob_x, rect.center().y),
+            radius * 0.6,
+            visuals.fg_stroke.color,
+        );
+        response
+    })
+    .inner
+}
+
 /// Lets the user choose the sensor or device of metrics that need one.
 fn pick_slot_source(
     ui: &mut egui::Ui,
@@ -1023,6 +1067,155 @@ fn unpack_oled_bitmap_to_rgba(width: usize, height: usize, packed: &[u8]) -> Vec
 }
 
 impl RustyEditorApp {
+    /// Choosing, saving, renaming and deleting presets. Undo covers all of it.
+    fn render_preset_row(&mut self, ui: &mut egui::Ui, cfg: &mut AppConfig, dirty: &mut bool) {
+        ui.horizontal(|ui| {
+            ui.label(Localizer::get("Preset_Label"))
+                .on_hover_text(Localizer::get("Preset_Hint"));
+            let modified = cfg.is_active_preset_modified();
+            let selected = match &cfg.active_preset {
+                Some(name) if modified => Localizer::format("Preset_Modified", &[name]),
+                Some(name) => name.clone(),
+                None => Localizer::get("Preset_None"),
+            };
+            let mut chosen = None;
+            egui::ComboBox::from_id_salt("preset")
+                .width(180.0)
+                .truncate()
+                .selected_text(selected)
+                .show_ui(ui, |ui| {
+                    if !cfg.presets.is_empty() {
+                        ui.weak(Localizer::get("Preset_Own"));
+                    }
+                    for preset in &cfg.presets {
+                        let active = cfg.active_preset.as_ref() == Some(&preset.name);
+                        if ui.selectable_label(active, &preset.name).clicked() {
+                            chosen = Some(preset.name.clone());
+                        }
+                    }
+                    ui.weak(Localizer::get("Preset_BuiltIn"));
+                    for (key, create) in [
+                        (
+                            "Ui_PresetDefault",
+                            (|| ConfigPresets::create_default().screens) as fn() -> _,
+                        ),
+                        (
+                            "Ui_PresetGrid",
+                            ConfigPresets::create_telemetry_grid_preset_screens,
+                        ),
+                    ] {
+                        if ui.selectable_label(false, Localizer::get(key)).clicked() {
+                            cfg.screens = create();
+                            cfg.active_preset = None;
+                            self.selected_screen_idx = 0;
+                            self.notify(Localizer::get("Toast_ScreensReplaced"));
+                            *dirty = true;
+                        }
+                    }
+                });
+            if let Some(name) = chosen
+                && cfg.apply_preset(&name)
+            {
+                self.selected_screen_idx = 0;
+                self.notify(Localizer::format("Toast_PresetApplied", &[&name]));
+                *dirty = true;
+            }
+
+            if let Some(edit) = self.preset_name.take() {
+                self.render_preset_name(ui, edit, cfg, dirty);
+                return;
+            }
+            let full = cfg.presets.len() >= AppConfig::MAX_PRESETS;
+            if ui
+                .add_enabled(!full, egui::Button::new(Localizer::get("Preset_SaveAs")))
+                .on_hover_text(Localizer::get("Preset_Hint"))
+                .on_disabled_hover_text(Localizer::format(
+                    "Preset_Limit",
+                    &[&AppConfig::MAX_PRESETS.to_string()],
+                ))
+                .clicked()
+            {
+                self.preset_name = Some(PresetName {
+                    text: String::new(),
+                    renames_active: false,
+                });
+            }
+            let Some(active) = cfg.active_preset.clone() else {
+                return;
+            };
+            if ui
+                .add_enabled(modified, egui::Button::new(Localizer::get("Preset_Update")))
+                .on_hover_text(Localizer::get("Preset_UpdateHint"))
+                .clicked()
+                && cfg.save_preset(&active)
+            {
+                self.notify(Localizer::format("Toast_PresetSaved", &[&active]));
+                *dirty = true;
+            }
+            if ui.button(Localizer::get("Preset_Rename")).clicked() {
+                self.preset_name = Some(PresetName {
+                    text: active.clone(),
+                    renames_active: true,
+                });
+            }
+            if ui.button(Localizer::get("Preset_Delete")).clicked() {
+                cfg.delete_active_preset();
+                self.notify(Localizer::format("Toast_PresetDeleted", &[&active]));
+                *dirty = true;
+            }
+        });
+    }
+
+    fn render_preset_name(
+        &mut self,
+        ui: &mut egui::Ui,
+        mut edit: PresetName,
+        cfg: &mut AppConfig,
+        dirty: &mut bool,
+    ) {
+        let field = ui.add(
+            egui::TextEdit::singleline(&mut edit.text)
+                .id_salt("preset_name")
+                .hint_text(Localizer::get("Preset_NameHint"))
+                .char_limit(40)
+                .desired_width(180.0),
+        );
+        let confirmed = field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+        let cancelled = ui.input(|i| i.key_pressed(egui::Key::Escape));
+        if !field.has_focus() && !field.lost_focus() && edit.text.is_empty() {
+            field.request_focus();
+        }
+
+        let name = edit.text.trim().to_string();
+        let taken = cfg.preset(&name).is_some_and(|p| {
+            !edit.renames_active || cfg.active_preset.as_deref() != Some(p.name.as_str())
+        });
+        let valid = !name.is_empty() && !taken;
+        let save = ui
+            .add_enabled(valid, egui::Button::new(Localizer::get("Preset_Save")))
+            .clicked();
+        let cancel = ui.button(Localizer::get("Preset_Cancel")).clicked();
+        if taken {
+            ui.weak(Localizer::get("Preset_NameTaken"));
+        }
+        if cancel || cancelled {
+            return;
+        }
+        if valid && (save || confirmed) {
+            let done = if edit.renames_active {
+                cfg.rename_active_preset(&name)
+            } else {
+                cfg.save_preset(&name)
+            };
+            if done {
+                self.notify(Localizer::format("Toast_PresetSaved", &[&name]));
+                *dirty = true;
+            }
+            return;
+        }
+        self.preset_name = Some(edit);
+    }
+
     fn render_screens_tab(
         &mut self,
         ui: &mut egui::Ui,
@@ -1056,25 +1249,13 @@ impl RustyEditorApp {
                 self.selected_screen_idx = cfg.screens.len() - 1;
                 *dirty = true;
             }
-            if ui.button(Localizer::get("Ui_PresetDefault")).clicked() {
-                cfg.screens = ConfigPresets::create_default().screens;
-                self.selected_screen_idx = 0;
-                self.notify(Localizer::get("Toast_ScreensReplaced"));
-                *dirty = true;
-            }
-            if ui.button(Localizer::get("Ui_PresetGrid")).clicked() {
-                cfg.screens = ConfigPresets::create_telemetry_grid_preset_screens();
-                self.selected_screen_idx = 0;
-                self.notify(Localizer::get("Toast_ScreensReplaced"));
-                *dirty = true;
-            }
             if ui.button(Localizer::get("Ui_ExportJson")).clicked()
                 && let Some(path) = rfd::FileDialog::new()
                     .add_filter("JSON", &["json"])
                     .set_file_name("rusty-engine-config.json")
                     .save_file()
             {
-                match self.config_service.export_to(cfg, &path) {
+                match self.config_service.export_to(&cfg.without_presets(), &path) {
                     Ok(()) => self.notify(Localizer::get("Toast_ConfigExported")),
                     Err(e) => self
                         .notify_error(Localizer::format("Dialog_ExportFailed", &[&e.to_string()])),
@@ -1088,7 +1269,7 @@ impl RustyEditorApp {
                 match self.config_service.import_from(&path) {
                     Ok(imported) => {
                         Localizer::set_language_opt(imported.language.as_deref());
-                        *cfg = imported;
+                        *cfg = imported.adopt_import(cfg);
                         self.selected_screen_idx = 0;
                         *dirty = true;
                         self.notify(Localizer::get("Toast_ConfigImported"));
@@ -1099,8 +1280,10 @@ impl RustyEditorApp {
                 }
             }
         });
+        self.render_preset_row(ui, cfg, dirty);
 
         ui.separator();
+        let wireless_off = !cfg.peripherals.enabled;
         ui.columns(2, |cols| {
             cols[0].heading(Localizer::get("Ui_Screens"));
             let mut remove_idx = None;
@@ -1122,6 +1305,9 @@ impl RustyEditorApp {
                     }
                     if ui.small_button("X").clicked() {
                         remove_idx = Some(idx);
+                    }
+                    if wireless_off && sc.is_peripherals_only() {
+                        ui.weak(Localizer::get("Screens_PeripheralsOff"));
                     }
                 });
             }
@@ -1333,6 +1519,13 @@ impl RustyEditorApp {
     ) {
         ui.heading(Localizer::get("Pill_Title"));
         ui.add_space(6.0);
+        *dirty |= switch(
+            ui,
+            &mut cfg.pill_widget.enabled,
+            Localizer::get("Pill_Enable"),
+        )
+        .changed();
+        ui.add_space(6.0);
 
         // Live preview of the Floating Pill Widget directly inside the editor!
         let preview = self.pill_renderer.render(
@@ -1356,16 +1549,18 @@ impl RustyEditorApp {
                 tex.id(),
                 egui::vec2(preview.width as f32, preview.height as f32),
             ));
-            if preview.segments.is_empty() {
+            if !cfg.peripherals.enabled {
+                ui.label(Localizer::get("Pill_PeripheralsOff"));
+            } else if preview.segments.is_empty() {
                 ui.label(Localizer::get("Pill_NoDevices"));
             }
         });
 
         ui.add_space(8.0);
         let p = &mut cfg.pill_widget;
-        *dirty |= ui
-            .checkbox(&mut p.enabled, Localizer::get("Pill_Enable"))
-            .changed();
+        if !p.enabled {
+            ui.disable();
+        }
         *dirty |= ui
             .checkbox(&mut p.always_on_top, Localizer::get("Pill_AlwaysOnTop"))
             .changed();
@@ -1464,6 +1659,18 @@ impl RustyEditorApp {
         dirty: &mut bool,
     ) {
         ui.heading(Localizer::get("Peripherals_Title"));
+        ui.add_space(6.0);
+        *dirty |= switch(
+            ui,
+            &mut cfg.peripherals.enabled,
+            Localizer::get("Peripherals_Enable"),
+        )
+        .changed();
+        ui.label(Localizer::get("Peripherals_Hint"));
+        ui.add_space(6.0);
+        if !cfg.peripherals.enabled {
+            ui.disable();
+        }
         ui.horizontal(|ui| {
             *dirty |= ui
                 .checkbox(
@@ -1708,7 +1915,7 @@ impl RustyEditorApp {
         dirty: &mut bool,
     ) {
         let active_lang = AppLanguage::resolve(cfg.language.as_deref());
-        egui::ComboBox::from_label("Language / Sprache / Język / Мова")
+        egui::ComboBox::from_label("Language / Jazyk / Sprache / Język / Мова")
             .selected_text(active_lang.native_name())
             .show_ui(ui, |ui| {
                 for lang in AppLanguage::ALL {
@@ -2148,6 +2355,7 @@ mod tests {
         assert!(h.app.undo.is_empty());
 
         // The same with a preset and the keyboard shortcut.
+        h.click(&Localizer::get("Preset_None"));
         h.click(&Localizer::get("Ui_PresetGrid"));
         assert_ne!(h.names(), before);
         h.frame(vec![Event::Key {
@@ -2201,6 +2409,53 @@ mod tests {
         assert_eq!(h.app.pinned_screen, Some(id));
         h.click(&Localizer::get("Tab_Settings"));
         assert_eq!(h.app.pinned_screen, None);
+    }
+
+    #[test]
+    fn a_preset_can_be_saved_changed_chosen_and_deleted() {
+        let mut h = Harness::new();
+        let before = h.names();
+        h.click(&Localizer::get("Preset_SaveAs"));
+        h.frame(Vec::new());
+        h.frame(vec![Event::Text("Gaming".to_string())]);
+        h.click(&Localizer::get("Preset_Save"));
+        assert_eq!(h.app.cfg.active_preset.as_deref(), Some("Gaming"));
+
+        h.click("X");
+        assert_eq!(h.names(), before[1..]);
+        h.click(&Localizer::format("Preset_Modified", &["Gaming"]));
+        h.click("Gaming");
+        assert_eq!(h.names(), before);
+        h.find("Gaming");
+
+        h.click(&Localizer::get("Preset_Delete"));
+        assert!(h.app.cfg.presets.is_empty());
+        h.undo();
+        assert_eq!(h.app.cfg.presets.len(), 1);
+        assert_eq!(h.app.cfg.active_preset.as_deref(), Some("Gaming"));
+        h.undo();
+        assert_eq!(h.names(), before[1..]);
+    }
+
+    #[test]
+    fn main_switches_turn_the_peripherals_and_the_pill_off() {
+        let mut h = Harness::new();
+        let tab = Localizer::get("Tab_Peripherals");
+        h.click(&tab);
+        h.click(&Localizer::get("Peripherals_Enable"));
+        assert!(!h.app.cfg.peripherals.enabled);
+        // The other options are locked now.
+        let bluetooth = h.app.cfg.peripherals.enable_bluetooth;
+        h.click(&Localizer::get("Ui_Bluetooth"));
+        assert_eq!(h.app.cfg.peripherals.enable_bluetooth, bluetooth);
+
+        h.click(&Localizer::get("Tab_PillWidget"));
+        h.find(&Localizer::get("Pill_PeripheralsOff"));
+        let pill = h.app.cfg.pill_widget.enabled;
+        h.click(&Localizer::get("Pill_Enable"));
+        assert_eq!(h.app.cfg.pill_widget.enabled, !pill);
+        h.click(&Localizer::get("Tab_Screens"));
+        h.find(&Localizer::get("Screens_PeripheralsOff"));
     }
 
     #[test]

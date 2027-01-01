@@ -186,15 +186,16 @@ fn main() {
         std::thread::Builder::new()
             .name("rusty-peripherals".to_string())
             .spawn(move || {
-                let mut first = true;
+                let mut was_enabled = false;
                 while run.load(Ordering::Relaxed) {
                     let p_cfg = cfg
                         .lock()
                         .unwrap_or_else(|e| e.into_inner())
                         .peripherals
                         .clone();
-                    let list = mgr.poll_once(&p_cfg, first);
-                    first = false;
+                    // Look for everything at once after the start and after switching it on.
+                    let list = mgr.poll_once(&p_cfg, !was_enabled);
+                    was_enabled = p_cfg.enabled;
                     if let Ok(mut g) = store.lock() {
                         *g = list;
                         dirty.fetch_add(1, Ordering::Relaxed);
