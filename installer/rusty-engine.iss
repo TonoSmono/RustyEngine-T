@@ -1,5 +1,5 @@
 ; RustyEngine — Windows Installer Script (Inno Setup 6)
-; Builds RustyEngine-<version>-win-x64-setup.exe with EN / PL / UK UI,
+; Builds RustyEngine-<version>-win-x64-setup.exe with EN / DE / PL / UK UI,
 ; optional autostart, optional official PawnIO driver install, and clean upgrades.
 
 #ifndef AppVersion

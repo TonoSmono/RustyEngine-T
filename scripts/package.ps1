@@ -50,7 +50,8 @@ if (Test-Path $dist) { Remove-Item $dist -Recurse -Force }
 New-Item -ItemType Directory -Force $stage | Out-Null
 New-Item -ItemType Directory -Force $dist | Out-Null
 
-$targetRelease = Join-Path $root 'target/release'
+$targetDir = if ($env:CARGO_TARGET_DIR) { $env:CARGO_TARGET_DIR } else { Join-Path $root 'target' }
+$targetRelease = Join-Path $targetDir 'release'
 Copy-Item (Join-Path $targetRelease 'RustyEngine.exe') $stage
 Copy-Item (Join-Path $targetRelease 'rusty-engine-probe.exe') $stage
 Copy-Item (Join-Path $root 'LICENSE.txt') $stage
