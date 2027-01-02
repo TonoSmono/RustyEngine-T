@@ -955,6 +955,9 @@ fn main() {
 
     let _tray_icon = TrayIconBuilder::new()
         .with_menu(Box::new(menu))
+        // The left button opens the editor. With the menu on it too, its release waits in the queue
+        // until the menu closes and then opens the editor after any click elsewhere.
+        .with_menu_on_left_click(false)
         .with_tooltip("RustyEngine")
         .with_icon(create_fallback_tray_icon())
         .build()
