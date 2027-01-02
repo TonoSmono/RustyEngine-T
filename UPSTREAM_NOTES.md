@@ -39,6 +39,7 @@ What the last column means:
 | HWiNFO64 values for the CPU and motherboard were missing when HWiNFO64 ran in another language. | Switch HWiNFO64 to a language other than English and turn on Shared Memory. | `38b554c` | PC |
 | Disk activity never had a value. | Show "Disk activity" on any screen. | `d2fe972`, `d267a3c` | PC |
 | The shortcut, the exe and the installer had the old icon, the window and the tray the new one. | Install the program and compare the icons. | `7567a19` | PC |
+| A left click on the tray icon opened the menu, and then a click anywhere else opened the editor. The menu is on the right button only now. | Left-click the tray icon, then click the desktop. | `23bf3fd` | PC |
 | The editor offered options that did nothing, such as a progress bar for a clock. | Choose "Time" in the two-line layout and turn the progress bar on. The text moves up and no bar appears. | `373ee13` | PC (editor), Images (OLED) |
 | "Dividers" did nothing in the progress bar layout. | Choose that layout and turn dividers on. | `b5cd509` | Images |
 | Texts on the OLED covered each other. | Put two dates, or a long label and a wide value, into one field. | `14e9a62` | Images |
@@ -122,6 +123,7 @@ Co oznacza ostatnia kolumna:
 | Brakowało wartości CPU i płyty głównej z HWiNFO64, gdy działał w innym języku. | Przełącz HWiNFO64 na język inny niż angielski i włącz Shared Memory. | `38b554c` | PC |
 | Aktywność dysku nigdy nie miała wartości. | Pokaż aktywność dysku na dowolnym ekranie. | `d2fe972`, `d267a3c` | PC |
 | Skrót, plik exe i instalator miały starą ikonę, a okno i zasobnik nową. | Zainstaluj program i porównaj ikony. | `7567a19` | PC |
+| Lewy przycisk na ikonie w zasobniku otwierał menu, a potem kliknięcie w dowolnym miejscu otwierało edytor. Teraz menu jest tylko pod prawym przyciskiem. | Kliknij ikonę w zasobniku lewym przyciskiem, a potem pulpit. | `23bf3fd` | PC |
 | Edytor pokazywał opcje, które nic nie robiły, np. pasek postępu dla zegara. | Wybierz godzinę w układzie dwóch linii i włącz pasek postępu. Tekst przesuwa się w górę, a paska nie ma. | `373ee13` | PC (edytor), Obrazy (OLED) |
 | Separatory nie działały w układzie pasków postępu. | Wybierz ten układ i włącz separatory. | `b5cd509` | Obrazy |
 | Teksty na OLED nachodziły na siebie. | Ustaw w jednym polu dwie daty albo długą etykietę i szeroką wartość. | `14e9a62` | Obrazy |
